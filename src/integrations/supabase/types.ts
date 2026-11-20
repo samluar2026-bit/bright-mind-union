@@ -14,16 +14,645 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      ads: {
+        Row: {
+          ad_type: string
+          body: string
+          campaign: string
+          clicks: number
+          created_at: string
+          cta: string
+          ends_at: string | null
+          id: string
+          image_url: string | null
+          impressions: number
+          is_active: boolean
+          link_url: string
+          placement: string
+          starts_at: string | null
+          title: string
+        }
+        Insert: {
+          ad_type?: string
+          body?: string
+          campaign?: string
+          clicks?: number
+          created_at?: string
+          cta?: string
+          ends_at?: string | null
+          id?: string
+          image_url?: string | null
+          impressions?: number
+          is_active?: boolean
+          link_url: string
+          placement?: string
+          starts_at?: string | null
+          title: string
+        }
+        Update: {
+          ad_type?: string
+          body?: string
+          campaign?: string
+          clicks?: number
+          created_at?: string
+          cta?: string
+          ends_at?: string | null
+          id?: string
+          image_url?: string | null
+          impressions?: number
+          is_active?: boolean
+          link_url?: string
+          placement?: string
+          starts_at?: string | null
+          title?: string
+        }
+        Relationships: []
+      }
+      announcements: {
+        Row: {
+          body: string
+          created_at: string
+          id: string
+          is_active: boolean
+          level: string
+          title: string
+        }
+        Insert: {
+          body?: string
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          level?: string
+          title: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          level?: string
+          title?: string
+        }
+        Relationships: []
+      }
+      api_providers: {
+        Row: {
+          default_model: string | null
+          fallback_models: string[]
+          id: string
+          is_enabled: boolean
+          name: string
+          notes: string
+          purpose: string
+          secret_name: string | null
+          slug: string
+          updated_at: string
+          vision_models: string[]
+        }
+        Insert: {
+          default_model?: string | null
+          fallback_models?: string[]
+          id?: string
+          is_enabled?: boolean
+          name: string
+          notes?: string
+          purpose?: string
+          secret_name?: string | null
+          slug: string
+          updated_at?: string
+          vision_models?: string[]
+        }
+        Update: {
+          default_model?: string | null
+          fallback_models?: string[]
+          id?: string
+          is_enabled?: boolean
+          name?: string
+          notes?: string
+          purpose?: string
+          secret_name?: string | null
+          slug?: string
+          updated_at?: string
+          vision_models?: string[]
+        }
+        Relationships: []
+      }
+      audit_logs: {
+        Row: {
+          action: string
+          actor_id: string | null
+          created_at: string
+          details: Json
+          id: string
+          target: string | null
+        }
+        Insert: {
+          action: string
+          actor_id?: string | null
+          created_at?: string
+          details?: Json
+          id?: string
+          target?: string | null
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          created_at?: string
+          details?: Json
+          id?: string
+          target?: string | null
+        }
+        Relationships: []
+      }
+      conversations: {
+        Row: {
+          created_at: string
+          id: string
+          model: string | null
+          pinned: boolean
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          model?: string | null
+          pinned?: boolean
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          model?: string | null
+          pinned?: boolean
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      favorites: {
+        Row: {
+          created_at: string
+          id: string
+          tool_slug: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          tool_slug: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          tool_slug?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      messages: {
+        Row: {
+          attachments: Json
+          content: string
+          conversation_id: string
+          created_at: string
+          id: string
+          model: string | null
+          role: string
+          sources: Json
+          user_id: string
+        }
+        Insert: {
+          attachments?: Json
+          content?: string
+          conversation_id: string
+          created_at?: string
+          id?: string
+          model?: string | null
+          role: string
+          sources?: Json
+          user_id?: string
+        }
+        Update: {
+          attachments?: Json
+          content?: string
+          conversation_id?: string
+          created_at?: string
+          id?: string
+          model?: string | null
+          role?: string
+          sources?: Json
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "messages_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      notifications: {
+        Row: {
+          body: string
+          created_at: string
+          id: string
+          link: string | null
+          read_at: string | null
+          title: string
+          user_id: string
+        }
+        Insert: {
+          body?: string
+          created_at?: string
+          id?: string
+          link?: string | null
+          read_at?: string | null
+          title: string
+          user_id: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: string
+          link?: string | null
+          read_at?: string | null
+          title?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      payments: {
+        Row: {
+          amount: number
+          created_at: string
+          currency: string
+          id: string
+          provider: string
+          provider_payment_id: string | null
+          status: string
+          subscription_id: string | null
+          user_id: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          currency?: string
+          id?: string
+          provider: string
+          provider_payment_id?: string | null
+          status: string
+          subscription_id?: string | null
+          user_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          currency?: string
+          id?: string
+          provider?: string
+          provider_payment_id?: string | null
+          status?: string
+          subscription_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payments_subscription_id_fkey"
+            columns: ["subscription_id"]
+            isOneToOne: false
+            referencedRelation: "subscriptions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      plans: {
+        Row: {
+          allowed_models: string[]
+          badge: string
+          created_at: string
+          currency: string
+          daily_tool_runs: number
+          features: string[]
+          history_days: number | null
+          id: string
+          is_active: boolean
+          is_featured: boolean
+          max_file_mb: number
+          monthly_images: number
+          monthly_messages: number
+          name: string
+          no_ads: boolean
+          price_monthly: number
+          price_yearly: number
+          priority: number
+          provider_price_monthly_id: string | null
+          provider_price_yearly_id: string | null
+          rank: number
+          slug: string
+          tagline: string
+          updated_at: string
+        }
+        Insert: {
+          allowed_models?: string[]
+          badge?: string
+          created_at?: string
+          currency?: string
+          daily_tool_runs?: number
+          features?: string[]
+          history_days?: number | null
+          id?: string
+          is_active?: boolean
+          is_featured?: boolean
+          max_file_mb?: number
+          monthly_images?: number
+          monthly_messages?: number
+          name: string
+          no_ads?: boolean
+          price_monthly?: number
+          price_yearly?: number
+          priority?: number
+          provider_price_monthly_id?: string | null
+          provider_price_yearly_id?: string | null
+          rank?: number
+          slug: string
+          tagline?: string
+          updated_at?: string
+        }
+        Update: {
+          allowed_models?: string[]
+          badge?: string
+          created_at?: string
+          currency?: string
+          daily_tool_runs?: number
+          features?: string[]
+          history_days?: number | null
+          id?: string
+          is_active?: boolean
+          is_featured?: boolean
+          max_file_mb?: number
+          monthly_images?: number
+          monthly_messages?: number
+          name?: string
+          no_ads?: boolean
+          price_monthly?: number
+          price_yearly?: number
+          priority?: number
+          provider_price_monthly_id?: string | null
+          provider_price_yearly_id?: string | null
+          rank?: number
+          slug?: string
+          tagline?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      profiles: {
+        Row: {
+          avatar_url: string | null
+          created_at: string
+          display_name: string | null
+          email: string | null
+          email_notifications: boolean
+          id: string
+          language: string
+          updated_at: string
+          username: string | null
+        }
+        Insert: {
+          avatar_url?: string | null
+          created_at?: string
+          display_name?: string | null
+          email?: string | null
+          email_notifications?: boolean
+          id: string
+          language?: string
+          updated_at?: string
+          username?: string | null
+        }
+        Update: {
+          avatar_url?: string | null
+          created_at?: string
+          display_name?: string | null
+          email?: string | null
+          email_notifications?: boolean
+          id?: string
+          language?: string
+          updated_at?: string
+          username?: string | null
+        }
+        Relationships: []
+      }
+      subscriptions: {
+        Row: {
+          billing_period: string
+          cancel_at_period_end: boolean
+          created_at: string
+          current_period_end: string | null
+          id: string
+          plan_id: string
+          provider: string
+          provider_subscription_id: string | null
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          billing_period?: string
+          cancel_at_period_end?: boolean
+          created_at?: string
+          current_period_end?: string | null
+          id?: string
+          plan_id: string
+          provider?: string
+          provider_subscription_id?: string | null
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          billing_period?: string
+          cancel_at_period_end?: boolean
+          created_at?: string
+          current_period_end?: string | null
+          id?: string
+          plan_id?: string
+          provider?: string
+          provider_subscription_id?: string | null
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "subscriptions_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      system_settings: {
+        Row: {
+          key: string
+          updated_at: string
+          value: Json
+        }
+        Insert: {
+          key: string
+          updated_at?: string
+          value: Json
+        }
+        Update: {
+          key?: string
+          updated_at?: string
+          value?: Json
+        }
+        Relationships: []
+      }
+      tool_runs: {
+        Row: {
+          created_at: string
+          id: string
+          input: Json
+          output: string
+          tool_slug: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          input?: Json
+          output?: string
+          tool_slug: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          input?: Json
+          output?: string
+          tool_slug?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      tools: {
+        Row: {
+          is_active: boolean
+          min_plan_rank: number
+          slug: string
+          updated_at: string
+        }
+        Insert: {
+          is_active?: boolean
+          min_plan_rank?: number
+          slug: string
+          updated_at?: string
+        }
+        Update: {
+          is_active?: boolean
+          min_plan_rank?: number
+          slug?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      usage_records: {
+        Row: {
+          created_at: string
+          error: string | null
+          id: string
+          kind: string
+          model: string | null
+          provider: string | null
+          status: string
+          tokens_in: number
+          tokens_out: number
+          tool_slug: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          error?: string | null
+          id?: string
+          kind: string
+          model?: string | null
+          provider?: string | null
+          status?: string
+          tokens_in?: number
+          tokens_out?: number
+          tool_slug?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          error?: string | null
+          id?: string
+          kind?: string
+          model?: string | null
+          provider?: string | null
+          status?: string
+          tokens_in?: number
+          tokens_out?: number
+          tool_slug?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      user_roles: {
+        Row: {
+          created_at: string
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      admin_exists: { Args: never; Returns: boolean }
+      admin_stats: { Args: never; Returns: Json }
+      claim_first_admin: { Args: never; Returns: boolean }
+      current_plan_id: { Args: { _user_id: string }; Returns: string }
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
+      my_usage: { Args: never; Returns: Json }
+      record_ad_event: {
+        Args: { _ad_id: string; _kind: string }
+        Returns: undefined
+      }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "admin" | "moderator" | "user"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +779,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["admin", "moderator", "user"],
+    },
   },
 } as const

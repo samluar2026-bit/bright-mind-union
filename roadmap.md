@@ -1,0 +1,16 @@
+# POWERFUL AI — Roadmap
+
+- [x] Fase 1: identidad visual (logo, favicon), navegación, diseño claro/oscuro
+- [x] Fase 2: cuentas (email + Google + Lovable), base de datos, roles
+- [ ] Fase 3: chat real con Groq (gpt-oss-20b texto, qwen3.8-27b visión, cambio automático de modelo si se agota la cuota, espera y retoma)
+- [ ] Fase 4: centro de herramientas (escritura, código, imágenes, productividad, investigación web real, extras, GIF/WebM hasta 60 fps)
+- [ ] Fase 5: planes y límites de uso (precios desde ~$20, editables por admin)
+- [ ] Fase 6: pagos con Stripe (el usuario lo eligió) — verificación por servidor
+- [ ] Fase 7: publicidad configurable
+- [ ] Fase 8: panel de administración
+- [ ] Fase 9: seguridad, pruebas
+
+## Estado
+- Hecho: diseño, logo, inicio, planes, cuentas, base de datos, motor de IA Groq con cambio de modelo y reanudación (servidor).
+- Pendiente (sin créditos): páginas de chat, herramientas, panel, admin y legales (ahora muestran "en construcción"); revisar errores de compilación restantes.
+- Bloqueado: pagos con Stripe requieren plan Pro de Lovable.

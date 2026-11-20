@@ -1,5 +1,20 @@
 {
   "version": "7",
   "dialect": "postgresql",
-  "entries": []
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1795152882398,
+      "tag": "0000_powerful_ai_core",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795152934344,
+      "tag": "0001_attachments_storage_policies",
+      "breakpoints": true
+    }
+  ]
 }
