@@ -10,7 +10,7 @@ export type GroqContent = string | ({ type: "text"; text: string } | { type: "im
 export type GroqMessage = { role: "system" | "user" | "assistant"; content: GroqContent };
 
 export type EngineEvent =
-  | { type: "status"; state: "connecting" | "reading" | "searching" | "generating" | "switching" | "waiting"; model?: string; detail?: string; retryIn?: number }
+  | { type: "status"; state: "connecting" | "reading" | "searching" | "generating" | "switching" | "waiting"; model?: string | undefined; detail?: string | undefined; retryIn?: number }
   | { type: "model"; model: string }
   | { type: "delta"; text: string }
   | { type: "reasoning"; text: string }
@@ -96,7 +96,7 @@ export async function runEngine(opts: {
   messages: GroqMessage[];
   temperature: number;
   search: boolean;
-  partial?: string;
+  partial?: string | undefined;
   signal: AbortSignal;
   emit: (e: EngineEvent) => void;
   waitBudgetMs?: number;

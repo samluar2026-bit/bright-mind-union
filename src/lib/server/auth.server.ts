@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 
-export type Authed = { client: SupabaseClient<Database>; userId: string; email?: string };
+export type Authed = { client: SupabaseClient<Database>; userId: string; email?: string | undefined };
 
 function shimFetch(key: string): typeof fetch {
   return (input, init) => {
@@ -49,7 +49,7 @@ export async function recordUsage(row: {
   user_id: string;
   kind: string;
   provider?: string;
-  model?: string | null;
+  model?: string | null | undefined;
   tool_slug?: string | null;
   tokens_in?: number;
   tokens_out?: number;

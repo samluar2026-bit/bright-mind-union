@@ -13,7 +13,7 @@ function textOf(node: ReactNode): string {
   return "";
 }
 
-function CodeBlock({ children, className }: { children?: ReactNode; className?: string }) {
+function CodeBlock({ children, className }: { children?: ReactNode; className?: string | undefined }) {
   const [copied, setCopied] = useState(false);
   const lang = /language-(\w+)/.exec(className ?? "")?.[1] ?? "código";
   const code = textOf(children);

@@ -1,0 +1,770 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import {
+  ArrowUp, Check, Copy, FileText, Globe, Loader2, MessageSquarePlus, MoreHorizontal, PanelLeft, Paperclip, Pencil, Pin, PinOff,
+  RefreshCw, Search, SlidersHorizontal, Sparkles, Square, Trash2, X, ExternalLink, AlertTriangle,
+} from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/use-auth";
+import { useCurrentPlan } from "@/lib/queries";
+import { usePrefs, LANGUAGES, MODEL_LABELS } from "@/lib/prefs";
+import { streamAi, statusLabel, AiError, type AiStatus, type Source } from "@/lib/ai-client";
+import { ACCEPT, contentWithDocs, fileToAttachment, imageDataUrl, storable, uploadImage, type Attachment, type ImageAtt } from "@/lib/chat-files";
+import { Markdown } from "@/components/common/Markdown";
+import { Logo } from "@/components/brand/Logo";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
+import type { Json } from "@/integrations/supabase/types";
+
+type Convo = { id: string; title: string; pinned: boolean; updated_at: string };
+type ChatMsg = {
+  id: string;
+  saved: boolean;
+  role: "user" | "assistant";
+  content: string;
+  attachments: Attachment[];
+  sources: Source[];
+  model?: string | null;
+  pending?: boolean;
+  status?: AiStatus | undefined;
+  statusDetail?: string | undefined;
+  error?: string | undefined;
+};
+
+const SUGGESTIONS = [
+  "Explícame la computación cuántica como si tuviera 15 años",
+  "¿Cuáles son las noticias de tecnología más importantes de hoy?",
+  "Escríbeme una función en TypeScript que valide un correo",
+  "Resume esta página: https://es.wikipedia.org/wiki/Inteligencia_artificial",
+];
+
+const errorText = (e: unknown) => (e instanceof AiError || e instanceof Error ? e.message : "No se pudo completar la respuesta.");
+
+export function ChatPage() {
+  const params = useParams({ strict: false }) as { threadId?: string };
+  const threadId = params.threadId;
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const { user } = useAuth();
+  const { plan } = useCurrentPlan();
+  const [prefs, setPrefs] = usePrefs();
+
+  const [msgs, setMsgs] = useState<ChatMsg[]>([]);
+  const [input, setInput] = useState("");
+  const [atts, setAtts] = useState<Attachment[]>([]);
+  const [reading, setReading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [sideOpen, setSideOpen] = useState(false);
+  const [notFound, setNotFound] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
+  const ownThreadRef = useRef<string | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const stickRef = useRef(true);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const taRef = useRef<HTMLTextAreaElement>(null);
+
+  const convos = useQuery({
+    queryKey: ["conversations", user?.id],
+    enabled: !!user,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("conversations").select("id,title,pinned,updated_at").order("pinned", { ascending: false }).order("updated_at", { ascending: false }).limit(300);
+      if (error) throw error;
+      return data as Convo[];
+    },
+  });
+
+  // Load the selected conversation (skip the one we just created while it streams)
+  useEffect(() => {
+    setNotFound(false);
+    if (!threadId) {
+      if (!busy) setMsgs([]);
+      return;
+    }
+    if (ownThreadRef.current === threadId) return;
+    let cancelled = false;
+    abortRef.current?.abort();
+    setMsgs([]);
+    (async () => {
+      const { data: c } = await supabase.from("conversations").select("id").eq("id", threadId).maybeSingle();
+      if (cancelled) return;
+      if (!c) return setNotFound(true);
+      const { data, error } = await supabase.from("messages").select("*").eq("conversation_id", threadId).order("created_at");
+      if (cancelled) return;
+      if (error) return toast.error("No se pudieron cargar los mensajes.");
+      setMsgs(
+        data.map((m) => ({
+          id: m.id,
+          saved: true,
+          role: m.role === "assistant" ? "assistant" : "user",
+          content: m.content,
+          attachments: (Array.isArray(m.attachments) ? m.attachments : []) as unknown as Attachment[],
+          sources: (Array.isArray(m.sources) ? m.sources : []) as unknown as Source[],
+          model: m.model,
+        })),
+      );
+      stickRef.current = true;
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [threadId]);
+
+  // Auto-scroll while the answer streams, unless the user scrolled up
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el && stickRef.current) el.scrollTop = el.scrollHeight;
+  }, [msgs]);
+
+  useEffect(() => () => abortRef.current?.abort(), []);
+
+  const patchMsg = (id: string, p: Partial<ChatMsg> | ((m: ChatMsg) => Partial<ChatMsg>)) =>
+    setMsgs((list) => list.map((m) => (m.id === id ? { ...m, ...(typeof p === "function" ? p(m) : p) } : m)));
+
+  /** Streams an assistant answer for `history` (ending with a user message) and saves it. */
+  const generate = useCallback(
+    async (history: ChatMsg[], convId: string) => {
+      const tempId = `tmp-${crypto.randomUUID()}`;
+      setMsgs([...history, { id: tempId, saved: false, role: "assistant", content: "", attachments: [], sources: [], pending: true, status: "connecting" }]);
+      stickRef.current = true;
+      setBusy(true);
+      const ctrl = new AbortController();
+      abortRef.current = ctrl;
+
+      let streamed = "";
+      let model: string | undefined;
+      let sources: Source[] = [];
+      let failed: string | undefined;
+      try {
+        const lastIdx = history.length - 1;
+        const apiMessages = await Promise.all(
+          history.map(async (m, i) => {
+            const images =
+              i === lastIdx && m.role === "user"
+                ? (await Promise.all(m.attachments.filter((a): a is ImageAtt => a.kind === "image").map(imageDataUrl))).filter((x): x is string => !!x)
+                : [];
+            return { role: m.role, content: contentWithDocs(m.content, m.attachments), ...(images.length ? { images } : {}) };
+          }),
+        );
+        const res = await streamAi(
+          { mode: "chat", messages: apiMessages, model: prefs.model, temperature: prefs.temperature, language: prefs.language, webSearch: prefs.webSearch },
+          {
+            onDelta: (d) => {
+              streamed += d;
+              patchMsg(tempId, (m) => ({ content: m.content + d }));
+            },
+            onStatus: (s, info) => patchMsg(tempId, { status: s, statusDetail: info?.detail }),
+            onModel: (mo) => patchMsg(tempId, { model: mo }),
+            onSources: (s) => patchMsg(tempId, { sources: s }),
+          },
+          ctrl.signal,
+        );
+        streamed = res.text || streamed;
+        model = res.model;
+        sources = res.sources;
+      } catch (e) {
+        failed = errorText(e);
+      }
+      if (failed && !streamed) {
+        patchMsg(tempId, { pending: false, error: failed });
+        toast.error(failed);
+      } else if (streamed) {
+        const { data, error } = await supabase
+          .from("messages")
+          .insert({ conversation_id: convId, role: "assistant", content: streamed, model: model ?? null, sources: sources as unknown as Json })
+          .select("id")
+          .single();
+        patchMsg(tempId, { id: data?.id ?? tempId, saved: !error, pending: false, status: "done", error: failed });
+        await supabase.from("conversations").update({ updated_at: new Date().toISOString(), model: model ?? null }).eq("id", convId);
+      } else {
+        // Cancelled before any text
+        setMsgs((list) => list.filter((m) => m.id !== tempId));
+      }
+      setBusy(false);
+      abortRef.current = null;
+      qc.invalidateQueries({ queryKey: ["conversations"] });
+      qc.invalidateQueries({ queryKey: ["my-usage"] });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [prefs, qc],
+  );
+
+  /** Sends a user message after `prior` messages (used for new messages and edits). */
+  const send = async (text: string, attachments: Attachment[], prior: ChatMsg[]) => {
+    if (busy || !user) return;
+    const content = text.trim();
+    if (!content && !attachments.length) return;
+    setBusy(true);
+    try {
+      let convId = threadId;
+      if (!convId) {
+        const title = (content || attachments[0]?.name || "Nueva conversación").replace(/\s+/g, " ").slice(0, 60);
+        const { data, error } = await supabase.from("conversations").insert({ title }).select("id").single();
+        if (error || !data) throw new Error("No se pudo crear la conversación.");
+        convId = data.id;
+        ownThreadRef.current = convId;
+        navigate({ to: "/chat/$threadId", params: { threadId: convId }, replace: true });
+      }
+      const uploaded = await Promise.all(attachments.map((a) => (a.kind === "image" ? uploadImage(user.id, a) : a)));
+      const { data: um, error: ue } = await supabase
+        .from("messages")
+        .insert({ conversation_id: convId, role: "user", content, attachments: storable(uploaded) as unknown as Json })
+        .select("id")
+        .single();
+      if (ue || !um) throw new Error("No se pudo guardar tu mensaje.");
+      const userMsg: ChatMsg = { id: um.id, saved: true, role: "user", content, attachments: uploaded, sources: [] };
+      setInput("");
+      setAtts([]);
+      await generate([...prior, userMsg], convId);
+    } catch (e) {
+      setBusy(false);
+      toast.error(errorText(e));
+    }
+  };
+
+  const deleteFrom = async (index: number) => {
+    const ids = msgs.slice(index).filter((m) => m.saved).map((m) => m.id);
+    if (ids.length) await supabase.from("messages").delete().in("id", ids);
+  };
+
+  const regenerate = async () => {
+    if (busy || !threadId) return;
+    const lastUser = msgs.map((m) => m.role).lastIndexOf("user");
+    if (lastUser < 0) return;
+    await deleteFrom(lastUser + 1);
+    await generate(msgs.slice(0, lastUser + 1), threadId);
+  };
+
+  const editAndResend = async (index: number, text: string) => {
+    if (busy) return;
+    const original = msgs[index];
+    if (!original) return;
+    await deleteFrom(index);
+    const prior = msgs.slice(0, index);
+    setMsgs(prior);
+    await send(text, original.attachments, prior);
+  };
+
+  const addFiles = async (files: FileList | File[]) => {
+    const list = Array.from(files);
+    if (!list.length) return;
+    setReading(true);
+    const maxMb = Math.min(plan?.max_file_mb ?? 4, 10);
+    for (const f of list) {
+      try {
+        const att = await fileToAttachment(f, maxMb);
+        setAtts((cur) => {
+          if (att.kind === "image" && cur.filter((a) => a.kind === "image").length >= 3) {
+            toast.error("Máximo 3 imágenes por mensaje.");
+            return cur;
+          }
+          if (cur.length >= 6) {
+            toast.error("Máximo 6 archivos por mensaje.");
+            return cur;
+          }
+          if (att.kind === "doc" && att.truncated) toast.message(`"${att.name}" es muy largo: se usará la primera parte.`);
+          return [...cur, att];
+        });
+      } catch (e) {
+        toast.error(errorText(e));
+      }
+    }
+    setReading(false);
+  };
+
+  const newChat = () => {
+    abortRef.current?.abort();
+    ownThreadRef.current = null;
+    setMsgs([]);
+    setSideOpen(false);
+    navigate({ to: "/chat" });
+    setTimeout(() => taRef.current?.focus(), 50);
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "o") {
+        e.preventDefault();
+        newChat();
+      }
+      if (e.key === "Escape" && abortRef.current) abortRef.current.abort();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const lastAssistant = msgs.length && msgs[msgs.length - 1]?.role === "assistant" ? msgs.length - 1 : -1;
+
+  const sidebar = (
+    <ConversationList
+      convos={convos.data ?? []}
+      loading={convos.isLoading}
+      activeId={threadId}
+      onNew={newChat}
+      onPick={() => setSideOpen(false)}
+      onChanged={() => void qc.invalidateQueries({ queryKey: ["conversations"] })}
+      onDeleted={(id) => {
+        if (id === threadId) newChat();
+      }}
+    />
+  );
+
+  return (
+    <div className="flex h-[calc(100dvh-3.5rem)] overflow-hidden">
+      <aside className="hidden w-72 shrink-0 border-r border-border/60 bg-card/40 lg:flex lg:flex-col">{sidebar}</aside>
+      <Sheet open={sideOpen} onOpenChange={setSideOpen}>
+        <SheetContent side="left" className="flex w-[300px] flex-col p-0">
+          <SheetHeader className="border-b p-4">
+            <SheetTitle className="text-left">Conversaciones</SheetTitle>
+          </SheetHeader>
+          {sidebar}
+        </SheetContent>
+      </Sheet>
+
+      <section
+        className={cn("relative flex min-w-0 flex-1 flex-col", dragOver && "ring-2 ring-inset ring-primary/50")}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragOver(true);
+        }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragOver(false);
+          addFiles(e.dataTransfer.files);
+        }}
+      >
+        <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border/60 px-3">
+          <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setSideOpen(true)} aria-label="Ver conversaciones">
+            <PanelLeft />
+          </Button>
+          <p className="min-w-0 flex-1 truncate text-sm font-medium">
+            {threadId ? (convos.data?.find((c) => c.id === threadId)?.title ?? "Conversación") : "Nueva conversación"}
+          </p>
+          <ChatSettings prefs={prefs} setPrefs={setPrefs} />
+          <Button variant="ghost" size="icon" onClick={newChat} aria-label="Nuevo chat" title="Nuevo chat (Ctrl+Shift+O)">
+            <MessageSquarePlus />
+          </Button>
+        </div>
+
+        <div
+          ref={scrollRef}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+          }}
+          className="flex-1 overflow-y-auto"
+        >
+          {notFound ? (
+            <div className="mx-auto mt-24 max-w-sm px-4 text-center">
+              <AlertTriangle className="mx-auto h-8 w-8 text-muted-foreground" />
+              <p className="mt-3 font-semibold">Conversación no encontrada</p>
+              <p className="mt-1 text-sm text-muted-foreground">Puede que se haya eliminado.</p>
+              <Button className="mt-4" variant="brand" onClick={newChat}>Empezar un chat nuevo</Button>
+            </div>
+          ) : msgs.length === 0 ? (
+            threadId ? (
+              <div className="grid h-full place-items-center"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
+            ) : (
+              <EmptyState onPick={(s) => send(s, [], [])} />
+            )
+          ) : (
+            <div className="mx-auto flex max-w-3xl flex-col gap-6 px-3 py-6 sm:px-5">
+              {msgs.map((m, i) => (
+                <MessageRow
+                  key={m.id}
+                  msg={m}
+                  canRegenerate={i === lastAssistant && !busy && !m.pending}
+                  canEdit={m.role === "user" && !busy}
+                  onRegenerate={regenerate}
+                  onEdit={(t) => editAndResend(i, t)}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="shrink-0 border-t border-border/60 bg-background/80 px-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] pt-3 backdrop-blur sm:px-5">
+          <div className="mx-auto max-w-3xl">
+            {(atts.length > 0 || reading) && (
+              <div className="mb-2 flex flex-wrap gap-2">
+                {atts.map((a, i) => (
+                  <AttachmentChip key={i} att={a} onRemove={() => setAtts((cur) => cur.filter((_, j) => j !== i))} />
+                ))}
+                {reading && (
+                  <span className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs text-muted-foreground">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> Leyendo archivo…
+                  </span>
+                )}
+              </div>
+            )}
+            <div className="glass flex items-end gap-1 rounded-2xl p-1.5 shadow-card focus-within:ring-2 focus-within:ring-primary/40">
+              <input ref={fileRef} type="file" multiple accept={ACCEPT} className="hidden" onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ""; }} />
+              <Button variant="ghost" size="icon" className="shrink-0" onClick={() => fileRef.current?.click()} aria-label="Adjuntar archivos o imágenes" title="Adjuntar imágenes, PDF, HTML o texto">
+                <Paperclip />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className={cn("shrink-0", prefs.webSearch && "bg-primary/15 text-primary")}
+                onClick={() => setPrefs({ webSearch: !prefs.webSearch })}
+                aria-pressed={prefs.webSearch}
+                aria-label="Búsqueda web"
+                title={prefs.webSearch ? "Búsqueda web activada" : "Activar búsqueda web real"}
+              >
+                <Globe />
+              </Button>
+              <Textarea
+                ref={taRef}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onPaste={(e) => {
+                  const files = Array.from(e.clipboardData.files);
+                  if (files.length) {
+                    e.preventDefault();
+                    addFiles(files);
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    send(input, atts, msgs);
+                  }
+                }}
+                placeholder={prefs.webSearch ? "Pregunta algo actual, buscaré en la web…" : "Escribe tu mensaje…"}
+                rows={1}
+                className="max-h-48 min-h-10 flex-1 resize-none border-0 bg-transparent px-1 py-2.5 shadow-none focus-visible:ring-0"
+              />
+              {busy ? (
+                <Button size="icon" variant="secondary" className="shrink-0 rounded-xl" onClick={() => abortRef.current?.abort()} aria-label="Detener generación">
+                  <Square className="fill-current" />
+                </Button>
+              ) : (
+                <Button size="icon" variant="brand" className="shrink-0 rounded-xl" disabled={reading || (!input.trim() && !atts.length)} onClick={() => send(input, atts, msgs)} aria-label="Enviar">
+                  <ArrowUp />
+                </Button>
+              )}
+            </div>
+            <p className="mt-1.5 text-center text-[11px] text-muted-foreground">
+              La IA puede equivocarse. Verifica la información importante. {plan && <>· Plan {plan.name}</>}
+            </p>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function EmptyState({ onPick }: { onPick: (s: string) => void }) {
+  return (
+    <div className="mx-auto flex max-w-2xl flex-col items-center px-4 pb-10 pt-16 text-center sm:pt-24">
+      <Logo compact className="scale-150" />
+      <h1 className="mt-6 font-display text-2xl font-bold sm:text-3xl">¿En qué te ayudo hoy?</h1>
+      <p className="mt-2 text-sm text-muted-foreground">Pregunta lo que quieras, activa la búsqueda web, pega un enlace para leerlo o adjunta imágenes, PDF y HTML.</p>
+      <div className="mt-8 grid w-full gap-2 sm:grid-cols-2">
+        {SUGGESTIONS.map((s) => (
+          <button key={s} onClick={() => onPick(s)} className="glass rounded-xl px-4 py-3 text-left text-sm transition hover:border-primary/50 hover:bg-accent/60">
+            <Sparkles className="mb-1 h-4 w-4 text-neon" />
+            {s}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function AttachmentChip({ att, onRemove }: { att: Attachment; onRemove?: () => void }) {
+  return (
+    <span className="group relative inline-flex max-w-[220px] items-center gap-2 rounded-lg border bg-card px-2 py-1.5 text-xs">
+      {att.kind === "image" ? <AttImage att={att} className="h-9 w-9 rounded object-cover" /> : <FileText className="h-4 w-4 shrink-0 text-neon" />}
+      <span className="truncate">{att.name}</span>
+      {onRemove && (
+        <button onClick={onRemove} className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground" aria-label={`Quitar ${att.name}`}>
+          <X className="h-3.5 w-3.5" />
+        </button>
+      )}
+    </span>
+  );
+}
+
+function AttImage({ att, className }: { att: ImageAtt; className?: string }) {
+  const signed = useQuery({
+    queryKey: ["signed-url", att.path],
+    enabled: !att.dataUrl && !!att.path,
+    staleTime: 50 * 60_000,
+    queryFn: async () => {
+      const { data } = await supabase.storage.from("attachments").createSignedUrl(att.path!, 3600);
+      return data?.signedUrl ?? null;
+    },
+  });
+  const src = att.dataUrl ?? signed.data;
+  if (!src) return <span className={cn("block animate-pulse bg-muted", className)} />;
+  return <img src={src} alt={att.name} className={className} loading="lazy" />;
+}
+
+function MessageRow({ msg, canRegenerate, canEdit, onRegenerate, onEdit }: { msg: ChatMsg; canRegenerate: boolean; canEdit: boolean; onRegenerate: () => void; onEdit: (t: string) => void }) {
+  const [copied, setCopied] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(msg.content);
+  const [preview, setPreview] = useState<ImageAtt | null>(null);
+
+  const copy = () => {
+    navigator.clipboard.writeText(msg.content);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
+  if (msg.role === "user") {
+    const images = msg.attachments.filter((a): a is ImageAtt => a.kind === "image");
+    const docs = msg.attachments.filter((a) => a.kind === "doc");
+    return (
+      <div className="group flex flex-col items-end gap-1.5">
+        {images.length > 0 && (
+          <div className="flex flex-wrap justify-end gap-2">
+            {images.map((a, i) => (
+              <button key={i} onClick={() => setPreview(a)} aria-label={`Ver ${a.name}`}>
+                <AttImage att={a} className="h-32 w-32 rounded-xl border object-cover sm:h-40 sm:w-40" />
+              </button>
+            ))}
+          </div>
+        )}
+        {docs.length > 0 && <div className="flex flex-wrap justify-end gap-2">{docs.map((a, i) => <AttachmentChip key={i} att={a} />)}</div>}
+        {editing ? (
+          <div className="w-full max-w-[85%] rounded-2xl border bg-card p-2">
+            <Textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={3} autoFocus className="resize-none border-0 shadow-none focus-visible:ring-0" />
+            <div className="mt-2 flex justify-end gap-2">
+              <Button size="sm" variant="ghost" onClick={() => { setEditing(false); setDraft(msg.content); }}>Cancelar</Button>
+              <Button size="sm" variant="brand" disabled={!draft.trim()} onClick={() => { setEditing(false); onEdit(draft); }}>Enviar</Button>
+            </div>
+          </div>
+        ) : (
+          msg.content && <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-sm text-primary-foreground">{msg.content}</div>
+        )}
+        {!editing && (
+          <div className="flex gap-0.5 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100">
+            <IconBtn label={copied ? "Copiado" : "Copiar"} onClick={copy}>{copied ? <Check /> : <Copy />}</IconBtn>
+            {canEdit && <IconBtn label="Editar mensaje" onClick={() => { setDraft(msg.content); setEditing(true); }}><Pencil /></IconBtn>}
+          </div>
+        )}
+        <Dialog open={!!preview} onOpenChange={(o) => !o && setPreview(null)}>
+          <DialogContent className="max-w-3xl p-2">
+            <DialogHeader className="sr-only"><DialogTitle>{preview?.name}</DialogTitle></DialogHeader>
+            {preview && <AttImage att={preview} className="max-h-[80dvh] w-full rounded-lg object-contain" />}
+          </DialogContent>
+        </Dialog>
+      </div>
+    );
+  }
+
+  const waiting = msg.pending && !msg.content;
+  return (
+    <div className="group flex gap-3">
+      <div className="mt-0.5 hidden h-7 w-7 shrink-0 place-items-center rounded-full bg-brand text-primary-foreground sm:grid">
+        <Sparkles className="h-3.5 w-3.5" />
+      </div>
+      <div className="min-w-0 flex-1">
+        {waiting ? (
+          <p className="flex items-center gap-2 py-1 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin text-neon" />
+            <span className="shimmer-text">{statusLabel(msg.status ?? "connecting", { detail: msg.statusDetail })}</span>
+          </p>
+        ) : (
+          <div className="text-[15px] leading-relaxed">
+            <Markdown>{msg.content}</Markdown>
+            {msg.pending && msg.status && msg.status !== "generating" && (
+              <p className="mt-1 flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" /> {statusLabel(msg.status, { detail: msg.statusDetail })}</p>
+            )}
+          </div>
+        )}
+        {msg.error && (
+          <p className="mt-2 flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {msg.error}
+            {msg.error.includes("plan") && <Link to="/plans" className="ml-auto shrink-0 font-semibold underline">Ver planes</Link>}
+          </p>
+        )}
+        {msg.sources.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {msg.sources.slice(0, 8).map((s) => (
+              <a key={s.url} href={s.url} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex max-w-[240px] items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-xs text-muted-foreground hover:border-primary/50 hover:text-foreground">
+                <ExternalLink className="h-3 w-3 shrink-0" />
+                <span className="truncate">{s.title || new URL(s.url).hostname}</span>
+              </a>
+            ))}
+          </div>
+        )}
+        {!msg.pending && msg.content && (
+          <div className="mt-1.5 flex items-center gap-0.5">
+            <IconBtn label={copied ? "Copiado" : "Copiar respuesta"} onClick={copy}>{copied ? <Check /> : <Copy />}</IconBtn>
+            {canRegenerate && <IconBtn label="Regenerar respuesta" onClick={onRegenerate}><RefreshCw /></IconBtn>}
+            {msg.model && <span className="ml-2 font-mono text-[11px] text-muted-foreground">{MODEL_LABELS[msg.model] ?? msg.model}</span>}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function IconBtn({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button onClick={onClick} aria-label={label} title={label} className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground transition hover:bg-accent hover:text-foreground [&_svg]:h-3.5 [&_svg]:w-3.5">
+      {children}
+    </button>
+  );
+}
+
+function ChatSettings({ prefs, setPrefs }: { prefs: ReturnType<typeof usePrefs>[0]; setPrefs: ReturnType<typeof usePrefs>[1] }) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground" aria-label="Ajustes del chat">
+          <SlidersHorizontal className="h-4 w-4" />
+          <span className="hidden max-w-[140px] truncate text-xs sm:inline">{MODEL_LABELS[prefs.model] ?? prefs.model}</span>
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-80 space-y-4">
+        <div className="space-y-1.5">
+          <Label>Modelo</Label>
+          <Select value={prefs.model} onValueChange={(v) => setPrefs({ model: v })}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {Object.entries(MODEL_LABELS).map(([id, label]) => <SelectItem key={id} value={id}>{label}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <p className="text-[11px] text-muted-foreground">Si un modelo se queda sin cuota, se cambia solo a otro disponible. Con imágenes se usa el modelo de visión.</p>
+        </div>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between"><Label>Creatividad</Label><span className="font-mono text-xs text-muted-foreground">{prefs.temperature.toFixed(1)}</span></div>
+          <Slider min={0} max={1.5} step={0.1} value={[prefs.temperature]} onValueChange={([v]) => setPrefs({ temperature: v ?? 0.7 })} />
+          <div className="flex justify-between text-[11px] text-muted-foreground"><span>Precisa</span><span>Creativa</span></div>
+        </div>
+        <div className="space-y-1.5">
+          <Label>Idioma de respuesta</Label>
+          <Select value={prefs.language} onValueChange={(v) => setPrefs({ language: v })}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {LANGUAGES.map((l) => <SelectItem key={l} value={l}>{l === "auto" ? "Automático" : l}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <Label htmlFor="ws">Búsqueda web real</Label>
+            <p className="text-[11px] text-muted-foreground">Busca en internet y cita las fuentes.</p>
+          </div>
+          <Switch id="ws" checked={prefs.webSearch} onCheckedChange={(v) => setPrefs({ webSearch: v })} />
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function ConversationList({ convos, loading, activeId, onNew, onPick, onChanged, onDeleted }: { convos: Convo[]; loading: boolean; activeId?: string | undefined; onNew: () => void; onPick: () => void; onChanged: () => void; onDeleted: (id: string) => void }) {
+  const [q, setQ] = useState("");
+  const [renaming, setRenaming] = useState<Convo | null>(null);
+  const [title, setTitle] = useState("");
+  const [deleting, setDeleting] = useState<Convo | null>(null);
+  const filtered = useMemo(() => convos.filter((c) => c.title.toLowerCase().includes(q.trim().toLowerCase())), [convos, q]);
+
+  const rename = async () => {
+    if (!renaming || !title.trim()) return;
+    const { error } = await supabase.from("conversations").update({ title: title.trim().slice(0, 120) }).eq("id", renaming.id);
+    if (error) toast.error("No se pudo renombrar.");
+    else toast.success("Conversación renombrada");
+    setRenaming(null);
+    onChanged();
+  };
+  const togglePin = async (c: Convo) => {
+    const { error } = await supabase.from("conversations").update({ pinned: !c.pinned }).eq("id", c.id);
+    if (error) toast.error("No se pudo actualizar.");
+    onChanged();
+  };
+  const remove = async () => {
+    if (!deleting) return;
+    const id = deleting.id;
+    await supabase.from("messages").delete().eq("conversation_id", id);
+    const { error } = await supabase.from("conversations").delete().eq("id", id);
+    if (error) toast.error("No se pudo eliminar.");
+    else toast.success("Conversación eliminada");
+    setDeleting(null);
+    onChanged();
+    onDeleted(id);
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="space-y-2 p-3">
+        <Button variant="brand" className="w-full justify-start gap-2" onClick={onNew}><MessageSquarePlus className="h-4 w-4" /> Nuevo chat</Button>
+        <div className="relative">
+          <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar chats…" className="h-9 pl-8 text-sm" aria-label="Buscar chats" />
+        </div>
+      </div>
+      <nav className="flex-1 overflow-y-auto px-2 pb-3">
+        {loading ? (
+          Array.from({ length: 6 }).map((_, i) => <div key={i} className="mx-1 my-1.5 h-8 animate-pulse rounded-lg bg-muted" />)
+        ) : filtered.length === 0 ? (
+          <p className="px-3 py-6 text-center text-xs text-muted-foreground">{q ? "Sin resultados." : "Aún no tienes conversaciones."}</p>
+        ) : (
+          filtered.map((c) => (
+            <div key={c.id} className={cn("group flex items-center rounded-lg pr-1 hover:bg-accent", c.id === activeId && "bg-accent")}>
+              <Link to="/chat/$threadId" params={{ threadId: c.id }} onClick={onPick} className="flex min-w-0 flex-1 items-center gap-2 px-2.5 py-2 text-sm">
+                {c.pinned && <Pin className="h-3 w-3 shrink-0 text-neon" />}
+                <span className="truncate">{c.title}</span>
+              </Link>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-muted-foreground opacity-100 hover:bg-background/60 sm:opacity-0 sm:group-hover:opacity-100 data-[state=open]:opacity-100" aria-label={`Opciones de ${c.title}`}>
+                    <MoreHorizontal className="h-4 w-4" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onClick={() => { setTitle(c.title); setRenaming(c); }}><Pencil className="mr-2 h-4 w-4" />Renombrar</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => togglePin(c)}>{c.pinned ? <PinOff className="mr-2 h-4 w-4" /> : <Pin className="mr-2 h-4 w-4" />}{c.pinned ? "Desfijar" : "Fijar"}</DropdownMenuItem>
+                  <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setDeleting(c)}><Trash2 className="mr-2 h-4 w-4" />Eliminar</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          ))
+        )}
+      </nav>
+
+      <Dialog open={!!renaming} onOpenChange={(o) => !o && setRenaming(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Renombrar conversación</DialogTitle></DialogHeader>
+          <Input value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === "Enter" && rename()} autoFocus maxLength={120} />
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setRenaming(null)}>Cancelar</Button>
+            <Button variant="brand" onClick={rename} disabled={!title.trim()}>Guardar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar esta conversación?</AlertDialogTitle>
+            <AlertDialogDescription>“{deleting?.title}” y todos sus mensajes se borrarán para siempre.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={remove} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Eliminar</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}

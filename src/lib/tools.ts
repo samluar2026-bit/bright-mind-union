@@ -26,7 +26,7 @@ export type ToolField = {
   placeholder?: string;
   options?: string[];
   required?: boolean;
-  default?: string;
+  default?: string | undefined;
 };
 
 /**

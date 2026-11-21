@@ -44,7 +44,7 @@ export function GlobalSearch({ open, onOpenChange }: { open: boolean; onOpenChan
     onOpenChange(false);
     navigate({ to });
   };
-  const pages = user ? [...APP_NAV, ...EXTRA_PAGES, { ...PUBLIC_NAV[2] }, ...(isAdmin ? ADMIN_NAV : [])] : [...PUBLIC_NAV, ...EXTRA_PAGES];
+  const pages = user ? [...APP_NAV, ...EXTRA_PAGES, ...PUBLIC_NAV.slice(2, 3), ...(isAdmin ? ADMIN_NAV : [])] : [...PUBLIC_NAV, ...EXTRA_PAGES];
 
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange}>

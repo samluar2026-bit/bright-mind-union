@@ -40,7 +40,7 @@ const wait = (ms: number, signal: AbortSignal) =>
  * Streams an AI answer. If the provider quota runs out or the connection drops, it keeps the
  * "preparing" state, waits, and resumes from exactly where the answer stopped, until done or cancelled.
  */
-export async function streamAi(req: AiRequest, h: AiHandlers, signal: AbortSignal): Promise<{ text: string; model?: string; sources: Source[] }> {
+export async function streamAi(req: AiRequest, h: AiHandlers, signal: AbortSignal): Promise<{ text: string; model?: string | undefined; sources: Source[] }> {
   let text = "";
   let model: string | undefined;
   let sources: Source[] = [];
@@ -153,7 +153,7 @@ export async function streamAi(req: AiRequest, h: AiHandlers, signal: AbortSigna
   return { text, model, sources };
 }
 
-export function statusLabel(s: AiStatus, info?: { detail?: string }) {
+export function statusLabel(s: AiStatus, info?: { detail?: string | undefined }) {
   switch (s) {
     case "reading":
       return `Leyendo la página ${info?.detail ? new URL(info.detail).hostname : ""}…`;
