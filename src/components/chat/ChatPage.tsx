@@ -9,11 +9,13 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useCurrentPlan } from "@/lib/queries";
-import { usePrefs, LANGUAGES, MODEL_LABELS } from "@/lib/prefs";
+import { usePrefs, LANGUAGES } from "@/lib/prefs";
 import { streamAi, statusLabel, AiError, type AiStatus, type Source } from "@/lib/ai-client";
 import { ACCEPT, contentWithDocs, fileToAttachment, imageDataUrl, storable, uploadImage, type Attachment, type ImageAtt } from "@/lib/chat-files";
 import { Markdown } from "@/components/common/Markdown";
-import { Logo } from "@/components/brand/Logo";
+import { Logo, LogoMark } from "@/components/brand/Logo";
+
+const BRAND_MODEL = "Bright 1.0";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -325,7 +327,7 @@ export function ChatPage() {
   );
 
   return (
-    <div className="flex h-[calc(100dvh-3.5rem)] overflow-hidden">
+    <div className="flex h-dvh overflow-hidden">
       <aside className="hidden w-72 shrink-0 border-r border-border/60 bg-card/40 lg:flex lg:flex-col">{sidebar}</aside>
       <Sheet open={sideOpen} onOpenChange={setSideOpen}>
         <SheetContent side="left" className="flex w-[300px] flex-col p-0">
@@ -384,7 +386,7 @@ export function ChatPage() {
               <EmptyState onPick={(s) => send(s, [], [])} />
             )
           ) : (
-            <div className="mx-auto flex max-w-3xl flex-col gap-6 px-3 py-6 sm:px-5">
+            <div className="mx-auto flex max-w-[52rem] flex-col gap-7 px-3 py-6 sm:px-5">
               {msgs.map((m, i) => (
                 <MessageRow
                   key={m.id}
@@ -400,7 +402,7 @@ export function ChatPage() {
         </div>
 
         <div className="shrink-0 border-t border-border/60 bg-background/80 px-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] pt-3 backdrop-blur sm:px-5">
-          <div className="mx-auto max-w-3xl">
+          <div className="mx-auto max-w-[52rem]">
             {(atts.length > 0 || reading) && (
               <div className="mb-2 flex flex-wrap gap-2">
                 {atts.map((a, i) => (
@@ -553,7 +555,7 @@ function MessageRow({ msg, canRegenerate, canEdit, onRegenerate, onEdit }: { msg
             </div>
           </div>
         ) : (
-          msg.content && <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-sm text-primary-foreground">{msg.content}</div>
+          msg.content && <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-primary px-4 py-3 text-base text-primary-foreground">{msg.content}</div>
         )}
         {!editing && (
           <div className="flex gap-0.5 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100">
@@ -574,9 +576,7 @@ function MessageRow({ msg, canRegenerate, canEdit, onRegenerate, onEdit }: { msg
   const waiting = msg.pending && !msg.content;
   return (
     <div className="group flex gap-3">
-      <div className="mt-0.5 hidden h-7 w-7 shrink-0 place-items-center rounded-full bg-brand text-primary-foreground sm:grid">
-        <Sparkles className="h-3.5 w-3.5" />
-      </div>
+      <LogoMark className="mt-0.5 h-8 w-8 shrink-0" />
       <div className="min-w-0 flex-1">
         {waiting ? (
           <p className="flex items-center gap-2 py-1 text-sm text-muted-foreground">
@@ -584,7 +584,7 @@ function MessageRow({ msg, canRegenerate, canEdit, onRegenerate, onEdit }: { msg
             <span className="shimmer-text">{statusLabel(msg.status ?? "connecting", { detail: msg.statusDetail })}</span>
           </p>
         ) : (
-          <div className="text-[15px] leading-relaxed">
+          <div className="text-[17px] leading-relaxed">
             <Markdown>{msg.content}</Markdown>
             {msg.pending && msg.status && msg.status !== "generating" && (
               <p className="mt-1 flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" /> {statusLabel(msg.status, { detail: msg.statusDetail })}</p>
@@ -611,7 +611,7 @@ function MessageRow({ msg, canRegenerate, canEdit, onRegenerate, onEdit }: { msg
           <div className="mt-1.5 flex items-center gap-0.5">
             <IconBtn label={copied ? "Copiado" : "Copiar respuesta"} onClick={copy}>{copied ? <Check /> : <Copy />}</IconBtn>
             {canRegenerate && <IconBtn label="Regenerar respuesta" onClick={onRegenerate}><RefreshCw /></IconBtn>}
-            {msg.model && <span className="ml-2 font-mono text-[11px] text-muted-foreground">{MODEL_LABELS[msg.model] ?? msg.model}</span>}
+            <span className="ml-2 font-mono text-[11px] text-muted-foreground">{BRAND_MODEL}</span>
           </div>
         )}
       </div>
@@ -633,20 +633,10 @@ function ChatSettings({ prefs, setPrefs }: { prefs: ReturnType<typeof usePrefs>[
       <PopoverTrigger asChild>
         <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground" aria-label="Ajustes del chat">
           <SlidersHorizontal className="h-4 w-4" />
-          <span className="hidden max-w-[140px] truncate text-xs sm:inline">{MODEL_LABELS[prefs.model] ?? prefs.model}</span>
+          <span className="hidden max-w-[140px] truncate text-xs sm:inline">{BRAND_MODEL}</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 space-y-4">
-        <div className="space-y-1.5">
-          <Label>Modelo</Label>
-          <Select value={prefs.model} onValueChange={(v) => setPrefs({ model: v })}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              {Object.entries(MODEL_LABELS).map(([id, label]) => <SelectItem key={id} value={id}>{label}</SelectItem>)}
-            </SelectContent>
-          </Select>
-          <p className="text-[11px] text-muted-foreground">Si un modelo se queda sin cuota, se cambia solo a otro disponible. Con imágenes se usa el modelo de visión.</p>
-        </div>
         <div className="space-y-2">
           <div className="flex items-center justify-between"><Label>Creatividad</Label><span className="font-mono text-xs text-muted-foreground">{prefs.temperature.toFixed(1)}</span></div>
           <Slider min={0} max={1.5} step={0.1} value={[prefs.temperature]} onValueChange={([v]) => setPrefs({ temperature: v ?? 0.7 })} />

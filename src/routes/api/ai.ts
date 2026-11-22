@@ -99,7 +99,12 @@ export const Route = createFileRoute("/api/ai")({
         const now = new Date();
         const lang = body.language && body.language !== "auto" ? `Responde siempre en ${body.language}.` : "Responde en el idioma del usuario.";
         const baseSystem = [
-          `Eres POWERFUL AI, un asistente de inteligencia artificial serio, honesto y útil.`,
+          `Eres Bright 1.0, el asistente de inteligencia artificial de POWERFUL AI: honesto y útil. Si te preguntan tu nombre o modelo, eres Bright 1.0.`,
+          ...(tool
+            ? []
+            : [
+                `Habla en tono cercano, informal y amigable, con expresiones peruanas casuales y naturales (por ejemplo: "Hola pe, ¿qué tal? Vamos a empezar tranquilo, mira…", "de una", "chévere"). No exageres la jerga y mantén la información precisa y seria.`,
+              ]),
           `Fecha y hora actual (UTC): ${now.toISOString()}. Estamos en el año ${now.getUTCFullYear()}.`,
           `Nunca inventes datos, cifras, fuentes, enlaces ni resultados de búsqueda. Si no sabes algo o no tienes datos actualizados, dilo con claridad.`,
           search

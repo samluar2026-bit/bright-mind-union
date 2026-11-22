@@ -133,7 +133,7 @@ function RootComponent() {
       <ThemeProvider>
         <AuthProvider>
           <TooltipProvider delayDuration={300}>
-            <SiteHeader />
+            <HeaderGate />
             <main className="min-h-[calc(100dvh-3.5rem)]">
               {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
               <Outlet />
@@ -145,6 +145,13 @@ function RootComponent() {
       </ThemeProvider>
     </QueryClientProvider>
   );
+}
+
+function HeaderGate() {
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  // The chat is a focused, full-screen space without the site menu.
+  if (path.startsWith("/chat")) return null;
+  return <SiteHeader />;
 }
 
 function FooterGate() {
