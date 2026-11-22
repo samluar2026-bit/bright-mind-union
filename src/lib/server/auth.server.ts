@@ -58,7 +58,7 @@ export async function recordUsage(row: {
 }) {
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { error } = await supabaseAdmin.from("usage_records").insert(row);
+    const { error } = await supabaseAdmin.from("usage_records").insert({ ...row, model: row.model ?? null });
     if (error) console.error("usage insert failed", error.message);
   } catch (e) {
     console.error("usage insert failed", e);
