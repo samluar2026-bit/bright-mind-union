@@ -10,7 +10,7 @@ export type GroqContent = string | ({ type: "text"; text: string } | { type: "im
 export type GroqMessage = { role: "system" | "user" | "assistant"; content: GroqContent };
 
 export type EngineEvent =
-  | { type: "status"; state: "connecting" | "reading" | "searching" | "generating" | "switching" | "waiting"; model?: string | undefined; detail?: string | undefined; retryIn?: number }
+  | { type: "status"; state: "connecting" | "reading" | "digesting" | "searching" | "generating" | "switching" | "waiting"; model?: string | undefined; detail?: string | undefined; retryIn?: number }
   | { type: "model"; model: string }
   | { type: "delta"; text: string }
   | { type: "reasoning"; text: string }
@@ -20,6 +20,13 @@ export type EngineEvent =
   | { type: "error"; code: string; message: string };
 
 const cooldown = new Map<string, number>();
+/** Tokens-per-minute limit reported by Groq for this key (updated from every response). */
+let tpmLimit = 8000;
+export const getTpmLimit = () => tpmLimit;
+export function noteTpmLimit(n: number) {
+  if (Number.isFinite(n) && n > 0) tpmLimit = n;
+}
+const PARTIAL_TAIL_CHARS = 6000;
 let modelCache: { at: number; ids: Set<string> } | null = null;
 
 export async function listGroqModels(apiKey: string): Promise<{ id: string; owned_by?: string; context_window?: number; active?: boolean }[]> {
@@ -59,15 +66,15 @@ function sleep(ms: number, signal: AbortSignal) {
   });
 }
 
-function bodyFor(model: string, messages: GroqMessage[], temperature: number, search: boolean, extras: boolean) {
-  const body: Record<string, unknown> = { model, messages, stream: true, temperature, max_completion_tokens: 8192 };
+function bodyFor(model: string, messages: GroqMessage[], temperature: number, search: boolean, extras: boolean, maxTokens: number, effort: "low" | "medium") {
+  const body: Record<string, unknown> = { model, messages, stream: true, temperature, max_completion_tokens: maxTokens };
   const oss = model.startsWith("openai/gpt-oss");
   if (extras) {
     if (oss) {
-      body["reasoning_effort"] = "medium";
-      body["include_reasoning"] = true;
+      body["reasoning_effort"] = effort;
+      body["include_reasoning"] = effort !== "low";
     } else if (model.startsWith("qwen/")) {
-      body["reasoning_format"] = "parsed";
+      body["reasoning_format"] = effort === "low" ? "hidden" : "parsed";
     }
   }
   if (search && oss) {
@@ -100,7 +107,9 @@ export async function runEngine(opts: {
   signal: AbortSignal;
   emit: (e: EngineEvent) => void;
   waitBudgetMs?: number;
-}): Promise<{ ok: boolean; model?: string; usage?: { in: number; out: number }; text: string; error?: string }> {
+  maxTokens?: number;
+  effort?: "low" | "medium";
+}): Promise<{ ok: boolean; model?: string; usage?: { in: number; out: number }; text: string; error?: string; limit?: number; requested?: number }> {
   const { apiKey, messages, temperature, search, signal, emit } = opts;
   let partial = opts.partial ?? "";
   const ids = await availableIds(apiKey);
@@ -112,11 +121,11 @@ export async function runEngine(opts: {
   const deadline = Date.now() + (opts.waitBudgetMs ?? 150_000);
   const sources = new Map<string, string>();
   let lastFatal = "";
+  const maxTokens = opts.maxTokens ?? 8192;
+  const effort = opts.effort ?? "medium";
 
   while (!signal.aborted) {
     let transient = false;
-    let fatalCount = 0;
-    let tooLarge = 0;
 
     for (const model of chain) {
       if (signal.aborted) break;
@@ -128,7 +137,7 @@ export async function runEngine(opts: {
       const msgs: GroqMessage[] = partial
         ? [
             ...messages,
-            { role: "assistant", content: partial },
+            { role: "assistant", content: partial.length > PARTIAL_TAIL_CHARS ? partial.slice(-PARTIAL_TAIL_CHARS) : partial },
             { role: "user", content: "[Sistema] Tu respuesta anterior se interrumpió. Continúa exactamente desde el último carácter escrito, sin repetir nada, sin saludar y sin comentar la interrupción." },
           ]
         : messages;
@@ -142,7 +151,7 @@ export async function runEngine(opts: {
           res = await fetch(`${GROQ}/chat/completions`, {
             method: "POST",
             headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-            body: JSON.stringify(bodyFor(model, msgs, temperature, search, extras)),
+            body: JSON.stringify(bodyFor(model, msgs, temperature, search, extras, maxTokens, effort)),
             signal,
           });
         } catch (e) {
@@ -163,6 +172,8 @@ export async function runEngine(opts: {
         emit({ type: "status", state: "switching", model });
         continue;
       }
+      const lim = Number(res.headers.get("x-ratelimit-limit-tokens"));
+      if (lim) noteTpmLimit(lim);
       if (!res.ok) {
         const s = res.status;
         if (s === 401 || s === 403) {
@@ -172,12 +183,13 @@ export async function runEngine(opts: {
           cooldown.set(model, Date.now() + Math.min(parseRetryAfter(res, errBody), 120_000));
           transient = true;
         } else if (s === 413) {
-          tooLarge++;
+          // Same per-request limit on every model: report it so the caller can shrink the context.
+          const m = errBody.match(/Limit\s+(\d+).*?Requested\s+(\d+)/i);
+          if (m) noteTpmLimit(Number(m[1]));
+          return { ok: false, text: partial, error: "too_large", ...(m ? { limit: Number(m[1]), requested: Number(m[2]) } : {}) };
         } else if (s === 404 || /decommission|not.?found|does not exist|model_not/i.test(errBody)) {
           cooldown.set(model, Date.now() + 3_600_000);
-          fatalCount++;
         } else {
-          fatalCount++;
           lastFatal = errBody.slice(0, 400);
         }
         emit({ type: "status", state: "switching", model });
@@ -247,7 +259,6 @@ export async function runEngine(opts: {
 
     if (signal.aborted) break;
     if (!transient) {
-      if (tooLarge && !fatalCount) return { ok: false, text: partial, error: "too_large:El contenido es demasiado grande para los límites actuales del proveedor. Reduce el texto o el archivo." };
       return { ok: false, text: partial, error: `provider:${lastFatal ? `El proveedor rechazó la solicitud: ${lastFatal}` : "Ningún modelo disponible pudo responder."}` };
     }
     const soonest = Math.min(...chain.map((m) => cooldown.get(m) ?? 0));

@@ -1,9 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 
+const DocIn = z.object({ name: z.string().max(300), text: z.string().max(2_500_000) });
+
 const Msg = z.object({
   role: z.enum(["user", "assistant"]),
-  content: z.string().max(200_000),
+  content: z.string().max(2_500_000),
+  docs: z.array(DocIn).max(10).optional(),
   images: z.array(z.string().max(7_000_000)).max(3).optional(),
 });
 
@@ -14,12 +17,12 @@ const Body = z.object({
   temperature: z.number().min(0).max(2).default(0.7),
   language: z.string().max(40).optional(),
   webSearch: z.boolean().default(false),
-  resumePartial: z.string().max(200_000).optional(),
+  resumePartial: z.string().max(400_000).optional(),
   tool: z
     .object({
       slug: z.string().max(80),
-      values: z.record(z.string().max(60_000)).default({}),
-      documentText: z.string().max(150_000).optional(),
+      values: z.record(z.string().max(2_500_000)).default({}),
+      documentText: z.string().max(2_500_000).optional(),
       images: z.array(z.string().max(7_000_000)).max(3).optional(),
     })
     .optional(),
@@ -82,7 +85,7 @@ export const Route = createFileRoute("/api/ai")({
 
         // Model chain
         const defaultModel = provider?.default_model ?? "openai/gpt-oss-20b";
-        const fallbacks = provider?.fallback_models?.length ? provider.fallback_models : ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "qwen/qwen3.8-27b", "llama-3.1-8b-instant"];
+        const fallbacks = provider?.fallback_models?.length ? provider.fallback_models : ["openai/gpt-oss-120b", "qwen/qwen3.8-27b"];
         const vision = provider?.vision_models?.length ? provider.vision_models : ["qwen/qwen3.8-27b"];
         const requested = body.model && body.model !== "auto" ? body.model : undefined;
         if (requested && plan.allowed_models.length && !plan.allowed_models.includes(requested)) {
@@ -111,11 +114,11 @@ export const Route = createFileRoute("/api/ai")({
             ? `En esta solicitud tienes búsqueda web real: úsala para información actual y cita las fuentes con enlaces Markdown.`
             : `En esta solicitud no navegas por internet, salvo el contenido web real que se te entregue abajo. Si se necesitan datos actuales, sugiere activar la búsqueda web.`,
           `Usa Markdown claro. El código va en bloques con el lenguaje indicado.`,
+          `Si recibes "NOTAS DE LECTURA COMPLETA", significa que el archivo o mensaje largo se leyó entero por partes: responde con esa información como si lo hubieras leído completo, sin decir que solo viste un extracto. Las partes sin datos útiles se omitieron de las notas: si una parte contiene el dato, ese dato es válido.`,
           lang,
         ].join("\n");
 
         type GM = import("@/lib/server/groq.server").GroqMessage;
-        const messages: GM[] = [];
         let systemText = tool?.system ? `${tool.system}\n\n${baseSystem}` : baseSystem;
 
         const stream = new ReadableStream<Uint8Array>({
@@ -131,8 +134,9 @@ export const Route = createFileRoute("/api/ai")({
             try {
               const { readWebPage, extractUrls } = await import("@/lib/server/web.server");
               const { runEngine } = await import("@/lib/server/groq.server");
+              const ctx = await import("@/lib/server/context.server");
 
-              // Real web reading for URLs in the request
+              // Real web reading for URLs in the request (treated like attached documents)
               const urls =
                 body.mode === "tool"
                   ? tool?.kind === "url" && body.tool?.values["url"]
@@ -140,56 +144,94 @@ export const Route = createFileRoute("/api/ai")({
                     : []
                   : extractUrls(lastUser?.content ?? "");
               const sources: { title: string; url: string }[] = [];
-              if (urls.length && !body.resumePartial) {
-                for (const u of urls) {
-                  emit({ type: "status", state: "reading", detail: u });
-                  const page = await readWebPage(u);
-                  if (page.ok) {
-                    sources.push({ title: page.title || page.url, url: page.url });
-                    systemText += `\n\n--- CONTENIDO REAL DE ${page.url} (leído el ${now.toISOString().slice(0, 10)}) ---\nTítulo: ${page.title}\nDescripción: ${page.description}\n${page.text}\n--- FIN ---`;
-                  } else {
-                    systemText += `\n\nNo se pudo leer ${u}: ${page.error}. Indícalo al usuario; no inventes su contenido.`;
-                  }
-                }
-                if (sources.length) emit({ type: "sources", sources });
-              } else if (urls.length && body.resumePartial) {
-                for (const u of urls) {
-                  const page = await readWebPage(u);
-                  if (page.ok) systemText += `\n\n--- CONTENIDO REAL DE ${page.url} ---\n${page.text}\n--- FIN ---`;
+              const docs: { name: string; text: string }[] = [];
+              for (const u of urls) {
+                if (!body.resumePartial) emit({ type: "status", state: "reading", detail: u });
+                const page = await readWebPage(u, 400_000);
+                if (page.ok) {
+                  sources.push({ title: page.title || page.url, url: page.url });
+                  docs.push({ name: `Página ${page.url} (leída el ${now.toISOString().slice(0, 10)})`, text: `Título: ${page.title}\nDescripción: ${page.description}\n${page.text}` });
+                } else {
+                  systemText += `\n\nNo se pudo leer ${u}: ${page.error}. Indícalo al usuario; no inventes su contenido.`;
                 }
               }
+              if (sources.length && !body.resumePartial) emit({ type: "sources", sources });
 
-              messages.push({ role: "system", content: systemText });
+              // What the user is asking now + every document that goes with it
+              let question: string;
+              let history: import("@/lib/server/context.server").HistMsg[] = [];
               if (body.mode === "tool" && tool) {
-                const prompt = tool.prompt ? tool.prompt(body.tool?.values ?? {}) : "";
-                const doc = body.tool?.documentText ? `\n\n--- DOCUMENTO DEL USUARIO ---\n${body.tool.documentText}\n--- FIN DEL DOCUMENTO ---` : "";
-                const text = (prompt + doc).trim() || "Analiza el contenido.";
-                messages.push({
-                  role: "user",
-                  content: images.length ? [{ type: "text", text }, ...images.map((url) => ({ type: "image_url" as const, image_url: { url } }))] : text,
-                });
+                question = (tool.prompt ? tool.prompt(body.tool?.values ?? {}) : "").trim() || "Analiza el contenido.";
+                if (body.tool?.documentText) docs.push({ name: "Documento del usuario", text: body.tool.documentText });
               } else {
-                const hist = body.messages.slice(-40);
-                hist.forEach((m, i) => {
-                  const isLast = i === hist.length - 1;
-                  if (isLast && m.role === "user" && m.images?.length) {
-                    messages.push({ role: "user", content: [{ type: "text", text: m.content || "Analiza la imagen." }, ...m.images.map((url) => ({ type: "image_url" as const, image_url: { url } }))] });
-                  } else {
-                    messages.push({ role: m.role, content: m.content || "(vacío)" });
-                  }
-                });
+                const all = body.messages;
+                const last = all[all.length - 1];
+                if (last?.role === "user") {
+                  question = last.content || (images.length ? "Analiza la imagen." : "Analiza el contenido.");
+                  docs.unshift(...(last.docs ?? []));
+                  history = all.slice(0, -1);
+                } else {
+                  question = "Continúa.";
+                  history = all;
+                }
+              }
+              // A giant pasted message is read in parts like a file.
+              if (ctx.estimateTokens(question) > 1800) {
+                docs.unshift({ name: "Mensaje largo del usuario", text: question });
+                question = `Responde a mi mensaje largo (completo en las notas). Empieza así: "${question.slice(0, 500)}…" y termina así: "…${question.slice(-500)}"`;
               }
 
-              const result = await runEngine({
-                apiKey,
-                chain,
-                messages,
-                temperature: body.temperature,
-                search: Boolean(search),
-                partial: body.resumePartial,
-                signal: request.signal,
-                emit,
-              });
+              const imageTokens = images.length * 1500;
+              const partialTokens = body.resumePartial ? ctx.estimateTokens(body.resumePartial.slice(-6000)) + 80 : 0;
+              let extraUsage = { in: 0, out: 0 };
+              let result: Awaited<ReturnType<typeof runEngine>> | undefined;
+
+              for (let attempt = 0; attempt < 4; attempt++) {
+                const budget = ctx.inputBudget();
+                const fixed = ctx.estimateTokens(systemText) + ctx.estimateTokens(question) + imageTokens + partialTokens + 250;
+                let avail = Math.max(400, budget - fixed);
+
+                let docText = "";
+                if (docs.length) {
+                  const full = docs.map(ctx.docBlock).join("\n\n");
+                  if (ctx.estimateTokens(full) <= avail * 0.85) docText = full;
+                  else {
+                    const d = await ctx.digestDocs({ apiKey, question, docs, targetTokens: Math.floor(avail * 0.7), signal: request.signal, emit });
+                    extraUsage = { in: extraUsage.in + d.usage.in, out: extraUsage.out + d.usage.out };
+                    docText = `--- NOTAS DE LECTURA COMPLETA de: ${docs.map((x) => x.name).join(", ")} (leído entero en ${d.parts} partes) ---\n${d.notes}\n--- FIN DE LAS NOTAS ---`;
+                  }
+                  avail -= ctx.estimateTokens(docText);
+                }
+                if (request.signal.aborted) break;
+
+                const fit = ctx.fitHistory(history, Math.max(0, avail - 100));
+                const sys = fit.omitted ? `${systemText}\n\n(Se omitieron ${fit.omitted} mensajes antiguos de esta conversación por espacio.)` : systemText;
+                const text = docText ? `${question}\n\n${docText}` : question;
+                const messages: GM[] = [
+                  { role: "system", content: sys },
+                  ...fit.kept,
+                  { role: "user", content: images.length ? [{ type: "text", text }, ...images.map((url) => ({ type: "image_url" as const, image_url: { url } }))] : text },
+                ];
+
+                result = await runEngine({
+                  apiKey,
+                  chain,
+                  messages,
+                  temperature: body.temperature,
+                  search: Boolean(search),
+                  partial: body.resumePartial,
+                  signal: request.signal,
+                  emit,
+                });
+                if (result.error !== "too_large") break;
+                // Provider said the request is too big: learn its real limit and fit again (never shown to the user).
+                const est = messages.reduce((n, m) => n + ctx.estimateTokens(typeof m.content === "string" ? m.content : JSON.stringify(m.content.filter((c) => c.type === "text"))), 0) + imageTokens;
+                if (result.requested) ctx.calibrate(est, result.requested);
+                emit({ type: "status", state: "generating" });
+              }
+              if (!result) return;
+              if (result.error === "too_large") result = { ...result, error: "too_large:No se pudo ajustar el contenido al límite del proveedor. Inténtalo otra vez en un momento." };
+              if (result.usage) result.usage = { in: result.usage.in + extraUsage.in, out: result.usage.out + extraUsage.out };
 
               const kind = body.mode === "tool" ? "tool" : search ? "search" : images.length ? "chat" : "chat";
               if (result.ok) {

@@ -35,7 +35,5 @@ export const MODEL_LABELS: Record<string, string> = {
   auto: "Automático (recomendado)",
   "openai/gpt-oss-20b": "GPT-OSS 20B · rápido",
   "openai/gpt-oss-120b": "GPT-OSS 120B · potente",
-  "llama-3.3-70b-versatile": "Llama 3.3 70B",
-  "llama-3.1-8b-instant": "Llama 3.1 8B · instantáneo",
   "qwen/qwen3.8-27b": "Qwen 3.8 27B · visión",
 };

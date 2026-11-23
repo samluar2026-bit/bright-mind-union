@@ -1,11 +1,11 @@
 import { supabase } from "@/integrations/supabase/client";
 
-export type AiStatus = "idle" | "connecting" | "reading" | "searching" | "generating" | "switching" | "waiting" | "done" | "error";
+export type AiStatus = "idle" | "connecting" | "reading" | "digesting" | "searching" | "generating" | "switching" | "waiting" | "done" | "error";
 export type Source = { title: string; url: string };
 
 export type AiRequest = {
   mode: "chat" | "tool";
-  messages?: { role: "user" | "assistant"; content: string; images?: string[] }[];
+  messages?: { role: "user" | "assistant"; content: string; images?: string[]; docs?: { name: string; text: string }[] }[];
   model?: string;
   temperature?: number;
   language?: string;
@@ -155,8 +155,20 @@ export async function streamAi(req: AiRequest, h: AiHandlers, signal: AbortSigna
 
 export function statusLabel(s: AiStatus, info?: { detail?: string | undefined }) {
   switch (s) {
-    case "reading":
-      return `Leyendo la página ${info?.detail ? new URL(info.detail).hostname : ""}…`;
+    case "reading": {
+      let host = "";
+      try {
+        host = info?.detail ? new URL(info.detail).hostname : "";
+      } catch {
+        /* not a URL */
+      }
+      return `Leyendo la página ${host}…`;
+    }
+    case "digesting": {
+      const m = info?.detail?.match(/(\d+)\/(\d+)/);
+      if (!m) return "Leyendo todo el contenido…";
+      return info?.detail?.startsWith("combinando") ? `Uniendo lo leído… ${m[1]} de ${m[2]}` : `Leyendo todo el contenido… parte ${Math.min(Number(m[1]) + 1, Number(m[2]))} de ${m[2]}`;
+    }
     case "searching":
       return "Buscando en la web…";
     case "connecting":

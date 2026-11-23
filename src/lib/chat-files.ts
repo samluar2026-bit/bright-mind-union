@@ -4,7 +4,8 @@ export type ImageAtt = { kind: "image"; name: string; path?: string; dataUrl?: s
 export type DocAtt = { kind: "doc"; name: string; size: number; text: string; truncated: boolean };
 export type Attachment = ImageAtt | DocAtt;
 
-export const MAX_DOC_CHARS = 60_000;
+/** Safety cap only: the server reads big files in parts, so this is far above any provider limit. */
+export const MAX_DOC_CHARS = 2_000_000;
 const MAX_IMAGE_SIDE = 1600;
 const TEXT_EXT = /\.(txt|md|markdown|csv|tsv|json|xml|yml|yaml|html?|css|js|jsx|ts|tsx|py|java|c|cpp|cs|go|rs|php|rb|sql|sh|log|ini|toml|svg)$/i;
 
@@ -91,6 +92,13 @@ export async function imageDataUrl(att: ImageAtt): Promise<string | null> {
 
 /** What gets stored in the database (no heavy data URLs). */
 export const storable = (atts: Attachment[]) => atts.map((a) => (a.kind === "image" ? { kind: a.kind, name: a.name, path: a.path } : a));
+
+/** Attached documents in the shape the AI endpoint expects. Older messages send a shorter excerpt. */
+export function docsFor(atts: Attachment[], full: boolean) {
+  return atts
+    .filter((a): a is DocAtt => a.kind === "doc")
+    .map((d) => ({ name: d.name, text: full || d.text.length <= 20_000 ? d.text : `${d.text.slice(0, 10_000)}\n…\n${d.text.slice(-10_000)}` }));
+}
 
 /** Message text sent to the AI, including the content of attached documents. */
 export function contentWithDocs(content: string, atts: Attachment[]) {

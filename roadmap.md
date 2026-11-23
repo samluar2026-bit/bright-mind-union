@@ -13,5 +13,6 @@
 ## Estado
 - Hecho: diseño, logo, inicio, planes, cuentas, base de datos, motor de IA Groq con cambio de modelo y reanudación (servidor).
 - Hecho: chat con Groq funcionando (probado con mensaje real).
+- Hecho: archivos y mensajes gigantes se leen completos por partes (probado con libro de 210 mil caracteres); modelos viejos de Groq eliminados.
 - Pendiente: herramientas, panel, admin y legales (ahora muestran "en construcción"); revisar errores de compilación restantes.
 - Bloqueado: pagos con Stripe requieren plan Pro de Lovable.

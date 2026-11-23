@@ -11,7 +11,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useCurrentPlan } from "@/lib/queries";
 import { usePrefs, LANGUAGES } from "@/lib/prefs";
 import { streamAi, statusLabel, AiError, type AiStatus, type Source } from "@/lib/ai-client";
-import { ACCEPT, contentWithDocs, fileToAttachment, imageDataUrl, storable, uploadImage, type Attachment, type ImageAtt } from "@/lib/chat-files";
+import { ACCEPT, docsFor, fileToAttachment, imageDataUrl, storable, uploadImage, type Attachment, type ImageAtt } from "@/lib/chat-files";
 import { Markdown } from "@/components/common/Markdown";
 import { Logo, LogoMark } from "@/components/brand/Logo";
 
@@ -159,7 +159,8 @@ export function ChatPage() {
               i === lastIdx && m.role === "user"
                 ? (await Promise.all(m.attachments.filter((a): a is ImageAtt => a.kind === "image").map(imageDataUrl))).filter((x): x is string => !!x)
                 : [];
-            return { role: m.role, content: contentWithDocs(m.content, m.attachments), ...(images.length ? { images } : {}) };
+            const docs = docsFor(m.attachments, i === lastIdx);
+            return { role: m.role, content: m.content, ...(docs.length ? { docs } : {}), ...(images.length ? { images } : {}) };
           }),
         );
         const res = await streamAi(
@@ -278,7 +279,7 @@ export function ChatPage() {
             toast.error("Máximo 6 archivos por mensaje.");
             return cur;
           }
-          if (att.kind === "doc" && att.truncated) toast.message(`"${att.name}" es muy largo: se usará la primera parte.`);
+          if (att.kind === "doc" && att.truncated) toast.message(`"${att.name}" es enorme: se leerán sus primeros 2 millones de caracteres.`);
           return [...cur, att];
         });
       } catch (e) {

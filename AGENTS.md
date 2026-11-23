@@ -28,3 +28,4 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+- Never reject big inputs for provider size: `src/lib/server/context.server.ts` fits every AI request into the Groq per-request token limit (learned from response headers / 413) by trimming history and reading large docs in parts (map-reduce notes). Why: the key's TPM limit is small and users must be able to send files of any size.
