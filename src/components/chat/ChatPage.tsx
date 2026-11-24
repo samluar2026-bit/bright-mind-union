@@ -10,7 +10,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useCurrentPlan } from "@/lib/queries";
 import { usePrefs, LANGUAGES } from "@/lib/prefs";
-import { streamAi, statusLabel, AiError, type AiStatus, type Source } from "@/lib/ai-client";
+import { streamAi, statusLabel, AiError, type AiStatus, type Source, type Step } from "@/lib/ai-client";
+import { ReasoningPanel } from "@/components/chat/ReasoningPanel";
 import { ACCEPT, docsFor, fileToAttachment, imageDataUrl, storable, uploadImage, type Attachment, type ImageAtt } from "@/lib/chat-files";
 import { Markdown } from "@/components/common/Markdown";
 import { Logo, LogoMark } from "@/components/brand/Logo";
@@ -39,6 +40,9 @@ type ChatMsg = {
   content: string;
   attachments: Attachment[];
   sources: Source[];
+  reasoning?: string;
+  steps?: Step[];
+  thoughtMs?: number | null;
   model?: string | null;
   pending?: boolean;
   status?: AiStatus | undefined;
@@ -52,6 +56,9 @@ const SUGGESTIONS = [
   "Escríbeme una función en TypeScript que valide un correo",
   "Resume esta página: https://es.wikipedia.org/wiki/Inteligencia_artificial",
 ];
+
+/** Removes the search tool's internal citation marks (e.g. 【6†L16-L22】) from answers. */
+export const cleanCitations = (t: string) => t.replace(/【[^】]*†[^】]*】/g, "");
 
 const errorText = (e: unknown) => (e instanceof AiError || e instanceof Error ? e.message : "No se pudo completar la respuesta.");
 
@@ -115,6 +122,9 @@ export function ChatPage() {
           content: m.content,
           attachments: (Array.isArray(m.attachments) ? m.attachments : []) as unknown as Attachment[],
           sources: (Array.isArray(m.sources) ? m.sources : []) as unknown as Source[],
+          reasoning: m.reasoning ?? "",
+          steps: (Array.isArray(m.steps) ? m.steps : []) as unknown as Step[],
+          thoughtMs: m.thought_ms,
           model: m.model,
         })),
       );
@@ -151,6 +161,15 @@ export function ChatPage() {
       let model: string | undefined;
       let sources: Source[] = [];
       let failed: string | undefined;
+      let reasoning = "";
+      let steps: Step[] = [];
+      const startedAt = Date.now();
+      let thoughtMs: number | null = null;
+      const upsertStep = (st: Step) => {
+        const i = steps.findIndex((x) => x.id === st.id);
+        steps = i >= 0 ? steps.map((x, j) => (j === i ? { ...x, ...st, state: x.state === "ok" && st.state === "run" ? "ok" : st.state } : x)) : [...steps, { ...st, at: reasoning.length }];
+        patchMsg(tempId, { steps });
+      };
       try {
         const lastIdx = history.length - 1;
         const apiMessages = await Promise.all(
@@ -167,12 +186,21 @@ export function ChatPage() {
           { mode: "chat", messages: apiMessages, model: prefs.model, temperature: prefs.temperature, language: prefs.language, webSearch: prefs.webSearch },
           {
             onDelta: (d) => {
+              if (thoughtMs === null && (reasoning || steps.length)) {
+                thoughtMs = Date.now() - startedAt;
+                patchMsg(tempId, { thoughtMs });
+              }
               streamed += d;
               patchMsg(tempId, (m) => ({ content: m.content + d }));
             },
             onStatus: (s, info) => patchMsg(tempId, { status: s, statusDetail: info?.detail }),
             onModel: (mo) => patchMsg(tempId, { model: mo }),
             onSources: (s) => patchMsg(tempId, { sources: s }),
+            onReasoning: (r) => {
+              reasoning += r;
+              patchMsg(tempId, { reasoning });
+            },
+            onStep: upsertStep,
           },
           ctrl.signal,
         );
@@ -182,13 +210,17 @@ export function ChatPage() {
       } catch (e) {
         failed = errorText(e);
       }
+      // Whatever was still running when the answer ended is finished (or failed if nothing came back).
+      steps = steps.map((x) => (x.state === "run" ? { ...x, state: streamed ? "ok" : "fail" } : x));
+      if (thoughtMs === null && (reasoning || steps.length)) thoughtMs = Date.now() - startedAt;
+      patchMsg(tempId, { steps, thoughtMs });
       if (failed && !streamed) {
         patchMsg(tempId, { pending: false, error: failed });
         toast.error(failed);
       } else if (streamed) {
         const { data, error } = await supabase
           .from("messages")
-          .insert({ conversation_id: convId, role: "assistant", content: streamed, model: model ?? null, sources: sources as unknown as Json })
+          .insert({ conversation_id: convId, role: "assistant", content: cleanCitations(streamed), model: model ?? null, sources: sources as unknown as Json, reasoning, steps: steps as unknown as Json, thought_ms: thoughtMs })
           .select("id")
           .single();
         patchMsg(tempId, { id: data?.id ?? tempId, saved: !error, pending: false, status: "done", error: failed });
@@ -527,7 +559,7 @@ function MessageRow({ msg, canRegenerate, canEdit, onRegenerate, onEdit }: { msg
   const [preview, setPreview] = useState<ImageAtt | null>(null);
 
   const copy = () => {
-    navigator.clipboard.writeText(msg.content);
+    navigator.clipboard.writeText(cleanCitations(msg.content));
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };
@@ -575,18 +607,22 @@ function MessageRow({ msg, canRegenerate, canEdit, onRegenerate, onEdit }: { msg
   }
 
   const waiting = msg.pending && !msg.content;
+  const hasThought = !!(msg.reasoning || msg.steps?.length);
   return (
     <div className="group flex gap-3">
       <LogoMark className="mt-0.5 h-8 w-8 shrink-0" />
       <div className="min-w-0 flex-1">
-        {waiting ? (
+        {hasThought && (
+          <ReasoningPanel reasoning={msg.reasoning ?? ""} steps={msg.steps ?? []} thinking={!!waiting} thoughtMs={msg.thoughtMs ?? null} />
+        )}
+        {waiting && hasThought ? null : waiting ? (
           <p className="flex items-center gap-2 py-1 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin text-neon" />
             <span className="shimmer-text">{statusLabel(msg.status ?? "connecting", { detail: msg.statusDetail })}</span>
           </p>
         ) : (
           <div className="text-[17px] leading-relaxed">
-            <Markdown>{msg.content}</Markdown>
+            <Markdown>{cleanCitations(msg.content)}</Markdown>
             {msg.pending && msg.status && msg.status !== "generating" && (
               <p className="mt-1 flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" /> {statusLabel(msg.status, { detail: msg.statusDetail })}</p>
             )}

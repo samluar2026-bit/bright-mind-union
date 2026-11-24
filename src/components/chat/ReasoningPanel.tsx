@@ -1,0 +1,80 @@
+import { useState } from "react";
+import { Brain, Check, ChevronDown, FileText, Globe, Link2, Loader2, X } from "lucide-react";
+import type { Step } from "@/lib/ai-client";
+import { cn } from "@/lib/utils";
+
+type Props = { reasoning: string; steps: Step[]; thinking: boolean; thoughtMs: number | null };
+
+/** Splits the reasoning text at the points where each step happened, so steps appear inline. */
+export function interleave(reasoning: string, steps: Step[]) {
+  const sorted = [...steps].sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
+  const parts: ({ type: "text"; text: string } | { type: "step"; step: Step })[] = [];
+  let pos = 0;
+  for (const st of sorted) {
+    const at = Math.min(Math.max(st.at ?? 0, pos), reasoning.length);
+    if (at > pos) parts.push({ type: "text", text: reasoning.slice(pos, at) });
+    parts.push({ type: "step", step: st });
+    pos = at;
+  }
+  if (pos < reasoning.length) parts.push({ type: "text", text: reasoning.slice(pos) });
+  return parts.filter((p) => p.type === "step" || p.text.trim());
+}
+
+const KIND_ICON = { search: Globe, read: Link2, digest: FileText } as const;
+
+function StepLine({ step }: { step: Step }) {
+  const Icon = KIND_ICON[step.kind] ?? Globe;
+  return (
+    <div className="flex items-center gap-2 py-1 text-[13px] text-muted-foreground">
+      <span className="text-muted-foreground/60">↳</span>
+      <Icon className="h-3.5 w-3.5 shrink-0 text-neon" />
+      <span className="min-w-0 flex-1 truncate">{step.label}</span>
+      {step.state === "run" ? (
+        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-neon" aria-label="En curso" />
+      ) : step.state === "ok" ? (
+        <Check className="h-3.5 w-3.5 shrink-0 text-primary" aria-label="Listo" />
+      ) : (
+        <X className="h-3.5 w-3.5 shrink-0 text-destructive" aria-label="No se pudo" />
+      )}
+    </div>
+  );
+}
+
+export function ReasoningPanel({ reasoning, steps, thinking, thoughtMs }: Props) {
+  const [open, setOpen] = useState(false);
+  const secs = thoughtMs ? Math.max(1, Math.round(thoughtMs / 1000)) : null;
+  const label = thinking ? "Pensando…" : secs ? `Pensó durante ${secs} s` : "Razonamiento";
+  const parts = interleave(reasoning, steps);
+
+  return (
+    <div className="mb-3">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="glass inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm text-muted-foreground transition hover:border-primary/50 hover:text-foreground"
+      >
+        <Brain className={cn("h-4 w-4 text-neon", thinking && "animate-pulse")} />
+        <span className={cn(thinking && "shimmer-text")}>{label}</span>
+        <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")} />
+      </button>
+      {open && (
+        <div className="mt-2 max-h-96 overflow-y-auto border-l-2 border-primary/30 pl-4 animate-in fade-in-0 slide-in-from-top-1">
+          {parts.length === 0 ? (
+            <p className="text-[13px] italic text-muted-foreground">Empezando a pensar…</p>
+          ) : (
+            parts.map((p, i) =>
+              p.type === "step" ? (
+                <StepLine key={p.step.id} step={p.step} />
+              ) : (
+                <p key={i} className="whitespace-pre-wrap py-1 text-[13.5px] leading-relaxed text-muted-foreground">
+                  {p.text.trim()}
+                </p>
+              ),
+            )
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

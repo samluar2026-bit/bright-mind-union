@@ -223,8 +223,11 @@ export type Database = {
           created_at: string
           id: string
           model: string | null
+          reasoning: string
           role: string
           sources: Json
+          steps: Json
+          thought_ms: number | null
           user_id: string
         }
         Insert: {
@@ -234,8 +237,11 @@ export type Database = {
           created_at?: string
           id?: string
           model?: string | null
+          reasoning?: string
           role: string
           sources?: Json
+          steps?: Json
+          thought_ms?: number | null
           user_id?: string
         }
         Update: {
@@ -245,8 +251,11 @@ export type Database = {
           created_at?: string
           id?: string
           model?: string | null
+          reasoning?: string
           role?: string
           sources?: Json
+          steps?: Json
+          thought_ms?: number | null
           user_id?: string
         }
         Relationships: [

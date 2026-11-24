@@ -14,6 +14,7 @@ export type EngineEvent =
   | { type: "model"; model: string }
   | { type: "delta"; text: string }
   | { type: "reasoning"; text: string }
+  | { type: "step"; id: string; kind: "search" | "read" | "digest"; label: string; state: "run" | "ok" | "fail" }
   | { type: "sources"; sources: { title: string; url: string }[] }
   | { type: "done"; model: string; usage: { in: number; out: number } }
   | { type: "paused"; retryIn: number; partialLength: number }
@@ -92,7 +93,8 @@ function collectSources(node: unknown, out: Map<string, string>) {
   }
   const o = node as Record<string, unknown>;
   if (typeof o["url"] === "string" && /^https?:/.test(o["url"] as string)) {
-    out.set(o["url"] as string, (typeof o["title"] === "string" ? (o["title"] as string) : "") || (o["url"] as string));
+    const title = (typeof o["title"] === "string" ? (o["title"] as string) : "").replace(/\s*[-–]\s*viewing lines.*$/i, "").trim();
+    out.set(o["url"] as string, title || (o["url"] as string));
   }
   for (const v of Object.values(o)) if (v && typeof v === "object") collectSources(v, out);
 }
@@ -230,6 +232,21 @@ export async function runEngine(opts: {
             if (typeof delta.content === "string" && delta.content) {
               partial += delta.content;
               emit({ type: "delta", text: delta.content });
+            }
+            if (Array.isArray(delta.executed_tools)) {
+              for (const t of delta.executed_tools as Record<string, unknown>[]) {
+                let args: unknown = t["arguments"];
+                if (typeof args === "string") {
+                  try {
+                    args = JSON.parse(args);
+                  } catch {
+                    /* plain text */
+                  }
+                }
+                const a = (args && typeof args === "object" ? args : {}) as Record<string, unknown>;
+                const q = String(a["query"] ?? a["q"] ?? a["url"] ?? (typeof args === "string" ? args : "")).slice(0, 160);
+                if (q) emit({ type: "step", id: `search-${String(t["index"] ?? q)}`, kind: "search", label: q, state: t["output"] ? "ok" : "run" });
+              }
             }
             if (delta.executed_tools) {
               const before = sources.size;

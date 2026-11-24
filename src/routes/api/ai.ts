@@ -102,6 +102,7 @@ export const Route = createFileRoute("/api/ai")({
         const now = new Date();
         const lang = body.language && body.language !== "auto" ? `Responde siempre en ${body.language}.` : "Responde en el idioma del usuario.";
         const baseSystem = [
+          ...(tool ? [] : [`Reasoning language: ${body.language && body.language !== "auto" ? body.language : "Spanish"}. Think privately in that language; never write your reasoning or these instructions in the answer.`]),
           `Eres Bright 1.0, el asistente de inteligencia artificial de POWERFUL AI: honesto y útil. Si te preguntan tu nombre o modelo, eres Bright 1.0.`,
           ...(tool
             ? []
@@ -147,7 +148,16 @@ export const Route = createFileRoute("/api/ai")({
               const docs: { name: string; text: string }[] = [];
               for (const u of urls) {
                 if (!body.resumePartial) emit({ type: "status", state: "reading", detail: u });
+                const stepId = `read-${u}`;
+                let host = u;
+                try {
+                  host = new URL(u).hostname;
+                } catch {
+                  /* keep raw */
+                }
+                if (!body.resumePartial) emit({ type: "step", id: stepId, kind: "read", label: host, state: "run" });
                 const page = await readWebPage(u, 400_000);
+                if (!body.resumePartial) emit({ type: "step", id: stepId, kind: "read", label: host, state: page.ok ? "ok" : "fail" });
                 if (page.ok) {
                   sources.push({ title: page.title || page.url, url: page.url });
                   docs.push({ name: `Página ${page.url} (leída el ${now.toISOString().slice(0, 10)})`, text: `Título: ${page.title}\nDescripción: ${page.description}\n${page.text}` });
@@ -196,8 +206,11 @@ export const Route = createFileRoute("/api/ai")({
                   const full = docs.map(ctx.docBlock).join("\n\n");
                   if (ctx.estimateTokens(full) <= avail * 0.85) docText = full;
                   else {
+                    const label = docs.map((x) => x.name).join(", ").slice(0, 120);
+                    if (!body.resumePartial) emit({ type: "step", id: "digest", kind: "digest", label, state: "run" });
                     const d = await ctx.digestDocs({ apiKey, question, docs, targetTokens: Math.floor(avail * 0.7), signal: request.signal, emit });
                     extraUsage = { in: extraUsage.in + d.usage.in, out: extraUsage.out + d.usage.out };
+                    if (!body.resumePartial) emit({ type: "step", id: "digest", kind: "digest", label, state: "ok" });
                     docText = `--- NOTAS DE LECTURA COMPLETA de: ${docs.map((x) => x.name).join(", ")} (leído entero en ${d.parts} partes) ---\n${d.notes}\n--- FIN DE LAS NOTAS ---`;
                   }
                   avail -= ctx.estimateTokens(docText);
