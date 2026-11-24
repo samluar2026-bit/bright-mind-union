@@ -12,6 +12,7 @@ import { useCurrentPlan } from "@/lib/queries";
 import { usePrefs, LANGUAGES } from "@/lib/prefs";
 import { streamAi, statusLabel, AiError, type AiStatus, type Source, type Step } from "@/lib/ai-client";
 import { ReasoningPanel } from "@/components/chat/ReasoningPanel";
+import { VoiceButton } from "@/components/chat/VoiceButton";
 import { ACCEPT, docsFor, fileToAttachment, imageDataUrl, storable, uploadImage, type Attachment, type ImageAtt } from "@/lib/chat-files";
 import { Markdown } from "@/components/common/Markdown";
 import { Logo, LogoMark } from "@/components/brand/Logo";
@@ -450,6 +451,14 @@ export function ChatPage() {
             )}
             <div className="glass flex items-end gap-1 rounded-2xl p-1.5 shadow-card focus-within:ring-2 focus-within:ring-primary/40">
               <input ref={fileRef} type="file" multiple accept={ACCEPT} className="hidden" onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ""; }} />
+              <VoiceButton
+                disabled={busy}
+                language={prefs.language}
+                onText={(t) => {
+                  setInput((cur) => (cur.trim() ? `${cur.trimEnd()} ${t}` : t));
+                  setTimeout(() => taRef.current?.focus(), 30);
+                }}
+              />
               <Button variant="ghost" size="icon" className="shrink-0" onClick={() => fileRef.current?.click()} aria-label="Adjuntar archivos o imágenes" title="Adjuntar imágenes, PDF, HTML o texto">
                 <Paperclip />
               </Button>
