@@ -16,6 +16,7 @@ import { ThemeProvider, themeInitScript } from "@/lib/theme";
 import { AuthProvider } from "@/hooks/use-auth";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { SiteFooter } from "@/components/layout/SiteFooter";
+import { WelcomeScreen } from "@/components/common/WelcomeScreen";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -140,6 +141,7 @@ function RootComponent() {
             </main>
             <FooterGate />
             <Toaster richColors position="top-center" />
+            <WelcomeScreen />
           </TooltipProvider>
         </AuthProvider>
       </ThemeProvider>

@@ -29,3 +29,6 @@ use the editor.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
 - Never reject big inputs for provider size: `src/lib/server/context.server.ts` fits every AI request into the Groq per-request token limit (learned from response headers / 413) by trimming history and reading large docs in parts (map-reduce notes). Why: the key's TPM limit is small and users must be able to send files of any size.
+- Chat visual tools use a small Groq decision pass, live Wikimedia results stored with message sources, and compact image IDs in prompts; this preserves model-chosen placement without bloating provider context with image URLs.
+- Free chat illustration blocks use inert sanitized SVG images rasterized to PNG in the browser, never executable generated code; this avoids image-gateway charges and isolates untrusted output.
+- The welcome overlay is dismissed once per browser session after hydration; this avoids repeated interruptions and server/client storage mismatches.

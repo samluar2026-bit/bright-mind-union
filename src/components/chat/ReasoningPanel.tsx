@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Brain, Check, ChevronDown, FileText, Globe, Link2, Loader2, X } from "lucide-react";
+import { Brain, Check, ChevronDown, FileText, Globe, Link2, Loader2, X, Search, Sparkles } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type { Step } from "@/lib/ai-client";
 import { cn } from "@/lib/utils";
 
@@ -20,14 +21,14 @@ export function interleave(reasoning: string, steps: Step[]) {
   return parts.filter((p) => p.type === "step" || p.text.trim());
 }
 
-const KIND_ICON = { search: Globe, read: Link2, digest: FileText } as const;
+const KIND_ICON = { search: Globe, read: Link2, digest: FileText, image_search: Search, image_create: Sparkles } as const;
 
 function StepLine({ step }: { step: Step }) {
   const Icon = KIND_ICON[step.kind] ?? Globe;
   return (
     <div className="flex items-center gap-2 py-1 text-[13px] text-muted-foreground">
       <span className="text-muted-foreground/60">↳</span>
-      <Icon className="h-3.5 w-3.5 shrink-0 text-neon" />
+      <span className="relative flex shrink-0 items-center gap-0.5 text-neon">{step.kind === "image_search" && <svg viewBox="0 0 8 14" className="h-3.5 w-2" aria-hidden="true"><path d="M1 3h5M0 7h4M1 11h5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>}<Icon className="h-3.5 w-3.5" /></span>
       <span className="min-w-0 flex-1 truncate">{step.label}</span>
       {step.state === "run" ? (
         <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-neon" aria-label="En curso" />
@@ -48,7 +49,8 @@ export function ReasoningPanel({ reasoning, steps, thinking, thoughtMs }: Props)
 
   return (
     <div className="mb-3">
-      <button
+      <Button
+        variant="ghost"
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
@@ -57,7 +59,7 @@ export function ReasoningPanel({ reasoning, steps, thinking, thoughtMs }: Props)
         <Brain className={cn("h-4 w-4 text-neon", thinking && "animate-pulse")} />
         <span className={cn(thinking && "shimmer-text")}>{label}</span>
         <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")} />
-      </button>
+      </Button>
       {open && (
         <div className="mt-2 max-h-96 overflow-y-auto border-l-2 border-primary/30 pl-4 animate-in fade-in-0 slide-in-from-top-1">
           {parts.length === 0 ? (

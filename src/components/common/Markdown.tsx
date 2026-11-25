@@ -5,6 +5,9 @@ import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
 import "highlight.js/styles/github-dark.css";
 import { Check, Copy, Eye, X } from "lucide-react";
+import { GeneratedImage } from "@/components/chat/GeneratedImage";
+import { limitMarkdownImages } from "@/lib/chat-media";
+import type { Source } from "@/lib/ai-client";
 
 function textOf(node: ReactNode): string {
   if (node == null || typeof node === "boolean") return "";
@@ -79,6 +82,7 @@ function CodeBlock({
   const code = textOf(children);
   const [previewing, setPreviewing] = useState(false);
   const canPreview = isPreviewableHtml(lang, code);
+  if (className?.includes("language-bright-image")) return <GeneratedImage code={code} />;
   return (
     <div className="my-3 overflow-hidden rounded-xl border border-border bg-[oklch(0.16_0.02_265)] text-[oklch(0.93_0.01_255)]">
       <div className="flex items-center justify-between border-b border-[oklch(1_0_0/8%)] px-3 py-1.5 text-xs text-[oklch(0.72_0.03_260)]">
@@ -117,13 +121,19 @@ function CodeBlock({
   );
 }
 
-export const Markdown = memo(function Markdown({ children }: { children: string }) {
+export const Markdown = memo(function Markdown({ children, sources = [] }: { children: string; sources?: Source[] }) {
   return (
     <div className="prose-ai">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         rehypePlugins={[[rehypeHighlight, { detect: true, ignoreMissing: true }]]}
         components={{
+          img: ({ src, alt }) => {
+            const id = src?.startsWith("https://bright.image/") ? src.slice("https://bright.image/".length) : null;
+            const image = sources.find((s) => s.id === id && s.imageUrl);
+            if (id && !image) return null;
+            return <span className="my-3 block max-w-lg"><a href={image?.url ?? src} target="_blank" rel="noopener noreferrer nofollow" className="block"><img src={image?.imageUrl ?? src} alt={alt ?? image?.title ?? "Imagen"} loading="lazy" referrerPolicy="no-referrer" className="max-h-96 w-full rounded-lg border border-border object-contain" /></a>{image && <span className="mt-1 block text-xs text-muted-foreground"><a href={image.url} target="_blank" rel="noopener noreferrer nofollow">Wikimedia Commons</a> · {image.license}</span>}</span>;
+          },
           a: ({ href, children }) => (
             <a href={href} target="_blank" rel="noopener noreferrer nofollow">
               {children}
@@ -137,7 +147,7 @@ export const Markdown = memo(function Markdown({ children }: { children: string 
           },
         }}
       >
-        {children}
+        {limitMarkdownImages(children)}
       </ReactMarkdown>
     </div>
   );

@@ -631,7 +631,7 @@ function MessageRow({ msg, canRegenerate, canEdit, onRegenerate, onEdit }: { msg
           </p>
         ) : (
           <div className="text-[17px] leading-relaxed">
-            <Markdown>{cleanCitations(msg.content)}</Markdown>
+            <Markdown sources={msg.sources}>{cleanCitations(msg.content)}</Markdown>
             {msg.pending && msg.status && msg.status !== "generating" && (
               <p className="mt-1 flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" /> {statusLabel(msg.status, { detail: msg.statusDetail })}</p>
             )}

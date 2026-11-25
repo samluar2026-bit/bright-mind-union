@@ -11,6 +11,10 @@
 - [ ] Fase 9: seguridad, pruebas
 
 ## Estado
+- [ ] Búsqueda de imágenes decidida por la IA, máximo 80, con fuentes y estados reales.
+- [ ] Crear ilustraciones en el chat sin usar créditos de generación de imágenes.
+- [ ] Pantalla de bienvenida con el logo y botón para continuar, sin estadísticas inventadas.
+- [ ] Verificar búsqueda, creación y bienvenida con pruebas y mensajes reales.
 - Hecho: diseño, logo, inicio, planes, cuentas, base de datos, motor de IA Groq con cambio de modelo y reanudación (servidor).
 - Hecho: chat con Groq funcionando (probado con mensaje real).
 - Hecho: archivos y mensajes gigantes se leen completos por partes (probado con libro de 210 mil caracteres); modelos viejos de Groq eliminados.
