@@ -70,8 +70,19 @@ export const Route = createFileRoute("/api/ai")({
           if (!body.resumePartial && usage.tools_today >= plan.daily_tool_runs) {
             return jsonError(402, "limit_reached", `Has alcanzado el límite diario de herramientas de tu plan ${plan.name} (${plan.daily_tool_runs}).`);
           }
-        } else if (!body.resumePartial && usage.messages_month >= plan.monthly_messages) {
-          return jsonError(402, "limit_reached", `Has usado los ${plan.monthly_messages} mensajes mensuales de tu plan ${plan.name}.`);
+        } else if (!body.resumePartial) {
+          const { specialAllowance, canSendChat, TODAY_ALLOWANCE } = await import("@/lib/chat-allowance");
+          const allowanceNow = new Date();
+          const bonus = specialAllowance(allowanceNow);
+          let today = 0;
+          if (bonus !== null) {
+            const { count, error } = await client.from("usage_records").select("id", { count: "exact", head: true }).eq("user_id", userId).in("kind", ["chat", "search"]).eq("status", "success").gte("created_at", TODAY_ALLOWANCE.start).lt("created_at", TODAY_ALLOWANCE.end);
+            if (error) return jsonError(503, "usage_unavailable", "No se pudo consultar tu saldo. Inténtalo en un momento.");
+            today = count ?? 0;
+          }
+          if (!canSendChat(allowanceNow, today, usage.messages_month, plan.monthly_messages)) {
+            return jsonError(402, "limit_reached", bonus !== null ? "Has usado los 400 mensajes disponibles para hoy." : `Has usado los ${plan.monthly_messages} mensajes mensuales de tu plan ${plan.name}.`);
+          }
         }
 
         // Images

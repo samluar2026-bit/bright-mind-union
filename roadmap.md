@@ -14,7 +14,8 @@
 - [ ] Corregir y verificar fotos de Wikimedia con búsqueda web apagada.
 - [ ] Añadir llamada de voz: micrófono, Groq y respuesta hablada sin transcripción visible.
 - [ ] Conectar rescate Gemini — requiere guardar GEMINI_API_KEY.
-- [ ] Lector MP4 hasta menos de 1 GB y ampliar historial a 400 mensajes.
+- [ ] Habilitar 400 mensajes para todos solo hoy (1 diciembre, hora Perú).
+- [ ] Lector MP4 hasta menos de 1 GB.
 - [ ] Bright Video con límites de 80 y renovación de 30 por día.
 - [ ] Búsqueda de imágenes decidida por la IA, máximo 80, con fuentes y estados reales.
 - [ ] Crear ilustraciones en el chat sin usar créditos de generación de imágenes.
