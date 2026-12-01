@@ -12,6 +12,7 @@ const Msg = z.object({
 
 const Body = z.object({
   mode: z.enum(["chat", "tool"]),
+  call: z.boolean().default(false),
   messages: z.array(Msg).max(80).default([]),
   model: z.string().max(120).optional(),
   temperature: z.number().min(0).max(2).default(0.7),
@@ -118,6 +119,7 @@ export const Route = createFileRoute("/api/ai")({
           `Usa Markdown claro. El código va en bloques con el lenguaje indicado.`,
           `Si recibes "NOTAS DE LECTURA COMPLETA", significa que el archivo o mensaje largo se leyó entero por partes: responde con esa información como si lo hubieras leído completo, sin decir que solo viste un extracto. Las partes sin datos útiles se omitieron de las notas: si una parte contiene el dato, ese dato es válido.`,
           lang,
+          ...(body.call ? ["Esta es una llamada de voz en español. Responde para ser escuchado: breve y natural, una a tres frases sin Markdown, código ni imágenes. No incluyas razonamiento en la respuesta hablada."] : []),
         ].join("\n");
 
         type GM = import("@/lib/server/groq.server").GroqMessage;
@@ -194,7 +196,7 @@ export const Route = createFileRoute("/api/ai")({
 
               let mediaUsage = { in: 0, out: 0 };
               let creatingImage = false;
-              if (body.mode === "chat" && !body.resumePartial && !images.length) {
+              if (body.mode === "chat" && !body.call && !body.resumePartial && !images.length) {
                 const { decideMedia, searchImages } = await import("@/lib/server/chat-media.server");
                 const choice = await decideMedia({ apiKey, chain, question: lastUser?.content ?? question, webSearch: body.webSearch, signal: request.signal, emit });
                 mediaUsage = choice.usage ?? mediaUsage;

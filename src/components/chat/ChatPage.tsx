@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   ArrowUp, Check, Copy, FileText, Globe, Loader2, MessageSquarePlus, MoreHorizontal, PanelLeft, Paperclip, Pencil, Pin, PinOff,
-  RefreshCw, Search, SlidersHorizontal, Sparkles, Square, Trash2, X, ExternalLink, AlertTriangle,
+  RefreshCw, Search, SlidersHorizontal, Sparkles, Square, Trash2, X, ExternalLink, AlertTriangle, Phone,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
@@ -13,6 +13,7 @@ import { usePrefs, LANGUAGES } from "@/lib/prefs";
 import { streamAi, statusLabel, AiError, type AiStatus, type Source, type Step } from "@/lib/ai-client";
 import { ReasoningPanel } from "@/components/chat/ReasoningPanel";
 import { VoiceButton } from "@/components/chat/VoiceButton";
+import { CallOverlay } from "@/components/chat/CallOverlay";
 import { ACCEPT, docsFor, fileToAttachment, imageDataUrl, storable, uploadImage, type Attachment, type ImageAtt } from "@/lib/chat-files";
 import { Markdown } from "@/components/common/Markdown";
 import { Logo, LogoMark } from "@/components/brand/Logo";
@@ -78,6 +79,7 @@ export function ChatPage() {
   const [reading, setReading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [sideOpen, setSideOpen] = useState(false);
+  const [callOpen, setCallOpen] = useState(false);
   const [notFound, setNotFound] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -362,6 +364,7 @@ export function ChatPage() {
 
   return (
     <div className="flex h-dvh overflow-hidden">
+      {callOpen && <CallOverlay onClose={() => setCallOpen(false)} />}
       <aside className="hidden w-72 shrink-0 border-r border-border/60 bg-card/40 lg:flex lg:flex-col">{sidebar}</aside>
       <Sheet open={sideOpen} onOpenChange={setSideOpen}>
         <SheetContent side="left" className="flex w-[300px] flex-col p-0">
@@ -393,6 +396,7 @@ export function ChatPage() {
             {threadId ? (convos.data?.find((c) => c.id === threadId)?.title ?? "Conversación") : "Nueva conversación"}
           </p>
           <ChatSettings prefs={prefs} setPrefs={setPrefs} />
+          <Button variant="ghost" size="icon" disabled={busy} onClick={() => setCallOpen(true)} aria-label="Llamar a Bright" title="Llamar a Bright"><Phone /></Button>
           <Button variant="ghost" size="icon" onClick={newChat} aria-label="Nuevo chat" title="Nuevo chat (Ctrl+Shift+O)">
             <MessageSquarePlus />
           </Button>

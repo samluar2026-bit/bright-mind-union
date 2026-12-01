@@ -18,6 +18,16 @@ describe("web image rules", () => {
     expect(commonsImages({}, 80)).toEqual([]);
     expect(commonsImages(fixture(1), 1)[0]).toEqual({ id: "web-1", title: "Dog 0.jpg", url: "https://commons.wikimedia.org/wiki/File:Dog_0.jpg", imageUrl: "https://upload.wikimedia.org/dog-0.jpg", license: "CC BY-SA 4.0" });
   });
+  it("accepts numeric Wikimedia metadata without losing real photographs", () => {
+    const data = fixture(1);
+    const page = data.query.pages["0"];
+    if (!page) throw new Error("Missing fixture");
+    const info = page.imageinfo[0];
+    if (!info) throw new Error("Missing image");
+    const mixed = { query: { pages: { "0": { ...page, imageinfo: [{ ...info, extmetadata: { LicenseShortName: { value: "CC BY-SA 4.0" }, LicenseVersion: { value: 4 }, unrelated: null } }] } } } };
+    expect(commonsImages(mixed, 1)[0]?.license).toBe("CC BY-SA 4.0");
+    expect(commonsImages(mixed, 1)).toHaveLength(1);
+  });
 });
 
 describe("free illustrations", () => {

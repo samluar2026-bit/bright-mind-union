@@ -32,3 +32,5 @@ use the editor.
 - Chat visual tools use a small Groq decision pass, live Wikimedia results stored with message sources, and compact image IDs in prompts; this preserves model-chosen placement without bloating provider context with image URLs.
 - Free chat illustration blocks use inert sanitized SVG images rasterized to PNG in the browser, never executable generated code; this avoids image-gateway charges and isolates untrusted output.
 - The welcome overlay is dismissed once per browser session after hydration; this avoids repeated interruptions and server/client storage mismatches.
+- Voice calls own their recorder, cancellation and short in-memory history separately from chat; this avoids publishing voice transcripts and leaking microphone capture across screens.
+- Call responses reuse the authenticated Groq endpoint and speak with browser speech synthesis; this avoids an additional paid voice provider and preserves quota fallback.

@@ -6,6 +6,7 @@ export type Step = { id: string; kind: "search" | "read" | "digest" | "image_sea
 
 export type AiRequest = {
   mode: "chat" | "tool";
+  call?: boolean;
   messages?: { role: "user" | "assistant"; content: string; images?: string[]; docs?: { name: string; text: string }[] }[];
   model?: string;
   temperature?: number;
