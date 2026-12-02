@@ -13,6 +13,7 @@ type State = "idle" | "listening" | "thinking" | "speaking" | "waiting";
 /** A call owns its audio and cancellation lifecycle, separate from the text conversation. */
 export function CallOverlay({ onClose }: { onClose: () => void }) {
   const [state, setState] = useState<State>("idle");
+  const [errorMessage, setErrorMessage] = useState("");
   const active = useRef(true);
   const muted = useRef(true);
   const recorder = useRef<MediaRecorder | null>(null);
@@ -52,6 +53,7 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
 
   const respond = async (blob: Blob) => {
     if (!active.current || muted.current) return;
+    setErrorMessage("");
     setState("thinking");
     try {
       let text = "";
@@ -63,6 +65,8 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
         form.append("language", "es");
         const response = await fetch("/api/transcribe", { method: "POST", headers: { Authorization: `Bearer ${data.session.access_token}` }, body: form, signal: abort.current.signal });
         if (response.status === 429 || response.status >= 500) {
+          const failure = await response.json().catch(() => ({})) as { message?: string };
+          setErrorMessage(failure.message ?? `Groq no pudo transcribir el audio (HTTP ${response.status}).`);
           setState("waiting");
           await new Promise<void>((resolve) => {
             const timer = setTimeout(resolve, 10_000);
@@ -72,6 +76,7 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
         }
         const result = await response.json() as { text?: string; message?: string };
         if (!response.ok) throw new Error(result.message ?? "No pude escuchar el audio.");
+        setErrorMessage("");
         text = result.text?.trim() ?? "";
         break;
       }
@@ -90,13 +95,17 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
         if (!active.current) return;
         muted.current = true;
         setState("idle");
-        toast.error("No se pudo reproducir la voz del navegador.");
+        const reason = "Chrome no pudo reproducir la respuesta con la voz del navegador.";
+        setErrorMessage(reason);
+        toast.error(reason);
       });
     } catch (error) {
       if (!active.current || abort.current.signal.aborted) return;
       muted.current = true;
       setState("idle");
-      toast.error(error instanceof Error ? error.message : "No se pudo completar la llamada.");
+      const reason = error instanceof Error ? error.message : "No se pudo completar la llamada.";
+      setErrorMessage(reason);
+      toast.error(reason);
     }
   };
 
@@ -104,7 +113,9 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
     if (!active.current || muted.current) return;
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined" || !window.speechSynthesis) {
       muted.current = true;
-      toast.error("Este navegador no permite llamadas con voz.");
+      const reason = "Este navegador no permite llamadas con voz.";
+      setErrorMessage(reason);
+      toast.error(reason);
       setState("idle");
       return;
     }
@@ -150,7 +161,9 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
       clearCapture();
       muted.current = true;
       if (active.current) setState("idle");
-      toast.error("Activa el permiso del micrófono para hablar.");
+      const reason = "Activa el permiso del micrófono para hablar.";
+      setErrorMessage(reason);
+      toast.error(reason);
     }
   };
   restart.current = start;
@@ -170,6 +183,7 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
   return (
     <div role="dialog" aria-modal="true" aria-label="Llamada con Bright" className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-background px-6">
       <p className="absolute top-8 font-display text-lg font-semibold">Bright 1.0</p>
+      {errorMessage && <div role="alert" className="absolute top-16 z-10 mx-4 max-w-xl rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-2 text-center text-sm text-destructive">{errorMessage}</div>}
       <div className={cn("grid h-44 w-44 place-items-center rounded-full border border-primary/25 bg-primary/10 shadow-glow", state === "speaking" && "motion-safe:animate-pulse")}>
         <LogoMark className="h-28 w-28" animated={state === "speaking"} />
       </div>
