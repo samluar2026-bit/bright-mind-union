@@ -351,8 +351,27 @@ export const Route = createFileRoute("/api/ai")({
                 emit({ type: "step", id: "react-web", kind: "create_web", label: created ? "Web interactiva preparada" : "Revisando qué ocurrió", state: created ? "ok" : "run" });
                 if (created) {
                   const deliveryText = sourceText.slice(0, match!.index).trim();
-                  const delivery = deliveryText || "Aquí tienes la vista interactiva de tu web:";
-                  emit({ type: "delta", text: delivery + "\n\n```bright-react\n" + reactCode + "\n```" });
+                  let delivery = deliveryText;
+                  if (!delivery) {
+                    const deliveryResult = await runEngine({
+                      apiKey,
+                      chain,
+                      messages: [
+                        { role: "system", content: "Escribe una sola frase breve para presentar al usuario la web React que acaba de generarse. Decide el tono a partir del historial de esta conversación y mantenlo natural y coherente. Usa como máximo un emoji, solo si encaja; no uses una plantilla fija. No afirmes que la web fue probada. Devuelve únicamente esa frase." },
+                        ...history.slice(-8),
+                        { role: "user", content: `La web solicitada ya se generó y se mostrará para probarla. Petición: ${question.slice(0, 2000)}. Redacta la frase de entrega.` },
+                      ],
+                      temperature: 0.7,
+                      search: false,
+                      signal: request.signal,
+                      emit: () => {},
+                    });
+                    if (deliveryResult.ok) {
+                      delivery = deliveryResult.text.trim().replace(/^["“]|["”]$/g, "");
+                      extraUsage = { in: extraUsage.in + (deliveryResult.usage?.in ?? 0), out: extraUsage.out + (deliveryResult.usage?.out ?? 0) };
+                    }
+                  }
+                  emit({ type: "delta", text: (delivery ? delivery + "\n\n" : "") + "```bright-react\n" + reactCode + "\n```" });
                 } else if (result.ok) {
                   // Ask the model to explain the failed generation in ordinary language.
                   // Never expose parser details or internal component-validation messages.
