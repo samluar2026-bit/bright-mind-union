@@ -150,6 +150,7 @@ export const Route = createFileRoute("/api/ai")({
             try {
               const { readWebPage, extractUrls } = await import("@/lib/server/web.server");
               const { runEngine } = await import("@/lib/server/groq.server");
+              const { decideMedia, searchImages } = await import("@/lib/server/chat-media.server");
               const ctx = await import("@/lib/server/context.server");
 
               // Real web reading for URLs in the request (treated like attached documents)
@@ -231,7 +232,6 @@ export const Route = createFileRoute("/api/ai")({
                 }
               }
               if (body.mode === "chat" && !body.call && !body.resumePartial && !images.length && !isVideoRequest) {
-                const { decideMedia, searchImages } = await import("@/lib/server/chat-media.server");
                 const choice = await decideMedia({ apiKey, chain, question: lastUser?.content ?? question, webSearch: body.webSearch, signal: request.signal, emit });
                 mediaUsage = choice.usage ?? mediaUsage;
                 const decision = choice.decision;
