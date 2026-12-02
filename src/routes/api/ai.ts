@@ -315,6 +315,7 @@ export const Route = createFileRoute("/api/ai")({
                   messages,
                   temperature: body.temperature,
                   search: Boolean(search),
+                  allowGeminiFallback: !body.call,
                   partial: body.resumePartial,
                   signal: request.signal,
                   emit: (event) => {
