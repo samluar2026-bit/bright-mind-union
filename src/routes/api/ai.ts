@@ -209,6 +209,7 @@ export const Route = createFileRoute("/api/ai")({
 
               let mediaUsage = { in: 0, out: 0 };
               let creatingImage = false;
+              let creatingReact = false;
               let videoAnalysisSelected = false;
               if (body.mode === "chat" && !body.call && !body.resumePartial && isVideoRequest) {
                 const choice = await decideMedia({
@@ -235,7 +236,11 @@ export const Route = createFileRoute("/api/ai")({
                 const choice = await decideMedia({ apiKey, chain, question: lastUser?.content ?? question, webSearch: body.webSearch, signal: request.signal, emit });
                 mediaUsage = choice.usage ?? mediaUsage;
                 const decision = choice.decision;
-                if (decision.action !== "none") {
+                if (decision.action === "create_react") {
+                  creatingReact = true;
+                  emit({ type: "step", id: "react-web", kind: "create_web", label: "Creando web interactiva con React", state: "run" });
+                  systemText += "\\nEl usuario pidió crear una web o experiencia interactiva. Construye una interfaz React/JSX completa, cuidada, responsive y funcional. Al final de tu respuesta, después de una breve introducción natural en español, incluye EXACTAMENTE un bloque de código bright-react con el componente completo definido como function App() { return (...); }. No uses import ni export; React y ReactDOM ya están disponibles globalmente. Puedes usar React.useState y eventos normales. Incluye el CSS dentro de un elemento style devuelto por App cuando sea necesario. No incluyas código fuera de ese bloque, no escribas una explicación después del bloque y no generes scripts para acceder al chat, a cookies, al almacenamiento del sitio anfitrión ni a sus datos. La vista se ejecuta en un iframe aislado. La app debe funcionar sin dependencias externas ni claves API. Primero escribe una frase breve para presentar la web y luego el bloque. Si no puedes completar la petición, no emitas el bloque."; 
+                } else if (decision.action !== "none") {
                   if (decision.explanation) emit({ type: "reasoning", text: decision.explanation + "\n" });
                   const creating = decision.action === "create_image";
                   emit({ type: "step", id: "visual-tool", kind: creating ? "image_create" : "image_search", label: creating ? "Creando imagen con Bright" : "Buscando imágenes", state: "run" });
@@ -324,6 +329,10 @@ export const Route = createFileRoute("/api/ai")({
               if (creatingImage) {
                 const created = result.ok && /```bright-image\s+<svg[\s\S]*<\/svg>\s*```/.test(result.text);
                 emit({ type: "step", id: "visual-tool", kind: "image_create", label: created ? "Ilustración lista para dibujar" : "No se creó la ilustración", state: created ? "ok" : "fail" });
+              }
+              if (creatingReact) {
+                const created = result.ok && /```bright-react\\s+[\\s\\S]+?```/.test(result.text);
+                emit({ type: "step", id: "react-web", kind: "create_web", label: created ? "Web React lista" : "No se pudo completar la web React", state: created ? "ok" : "fail" });
               }
               if (result.error === "too_large") result = { ...result, error: "too_large:No se pudo ajustar el contenido al límite del proveedor. Inténtalo otra vez en un momento." };
               if (result.usage) result.usage = { in: result.usage.in + extraUsage.in, out: result.usage.out + extraUsage.out };
