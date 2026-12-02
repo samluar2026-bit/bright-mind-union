@@ -136,7 +136,11 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
       rec.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
       rec.onstop = () => {
         clearCapture();
-        if (active.current && !muted.current) void respond(new Blob(chunks, { type: rec.mimeType }));
+        if (active.current && !muted.current) {
+          const recording = new Blob(chunks, { type: rec.mimeType || "audio/webm" });
+          if (recording.size >= 200) void respond(recording);
+          else resume();
+        }
       };
       rec.start(250);
       setState("listening");
@@ -144,15 +148,30 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
       const began = Date.now();
       let heard = false;
       let lastSound = began;
+      let noiseFloor = 0.006;
+      let speechFrames = 0;
       const check = () => {
         if (!active.current || muted.current || rec.state !== "recording") return;
         analyser.getByteTimeDomainData(samples);
         const rms = Math.sqrt(samples.reduce((sum, n) => sum + ((n - 128) / 128) ** 2, 0) / samples.length);
-        if (rms > 0.025) { heard = true; lastSound = Date.now(); }
-        if ((heard && Date.now() - lastSound > 1400) || Date.now() - began > 60_000) {
+        const now = Date.now();
+        // Track the ambient floor slowly. Once speech is detected, freeze the floor so
+        // background noise cannot continually reset the silence timer.
+        const threshold = Math.max(0.012, Math.min(0.06, noiseFloor * 2.6));
+        if (!heard) {
+          noiseFloor = noiseFloor * 0.92 + Math.min(rms, 0.04) * 0.08;
+          speechFrames = rms > threshold ? speechFrames + 1 : 0;
+          if (speechFrames >= 3) {
+            heard = true;
+            lastSound = now;
+          }
+        } else if (rms > threshold * 0.72) {
+          lastSound = now;
+        }
+        if ((heard && now - lastSound > 1200) || now - began > 30_000) {
           if (frame.current !== null) window.clearInterval(frame.current);
           frame.current = null;
-          rec.stop();
+          if (rec.state === "recording") rec.stop();
         }
       };
       // A timer keeps listening even when the browser pauses animation frames.
@@ -170,10 +189,12 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
 
   const toggle = () => {
     if (state === "listening") {
-      muted.current = true;
-      recorder.current?.stop();
-      clearCapture();
-      setState("idle");
+      // In call mode, pressing the mic button means "I finished speaking":
+      // stop the recording and send it for transcription, not discard it.
+      if (frame.current !== null) window.clearInterval(frame.current);
+      frame.current = null;
+      if (recorder.current?.state === "recording") recorder.current.stop();
+      setState("thinking");
     } else if (state === "idle") {
       muted.current = false;
       void start();
