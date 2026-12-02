@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
-export type Prefs = { model: string; temperature: number; language: string; webSearch: boolean };
-const DEFAULTS: Prefs = { model: "auto", temperature: 0.7, language: "auto", webSearch: false };
+export type Prefs = { model: string; temperature: number; language: string; webSearch: boolean; instructions: string };
+const DEFAULTS: Prefs = { model: "auto", temperature: 0.7, language: "auto", webSearch: false, instructions: "" };
 const KEY = "pai-prefs";
 
 export function readPrefs(): Prefs {
