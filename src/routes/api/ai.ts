@@ -19,6 +19,7 @@ const Body = z.object({
   language: z.string().max(40).optional(),
   webSearch: z.boolean().default(false),
   resumePartial: z.string().max(400_000).optional(),
+  resumeReact: z.boolean().default(false),
   tool: z
     .object({
       slug: z.string().max(80),
@@ -28,6 +29,8 @@ const Body = z.object({
     })
     .optional(),
 });
+
+const REACT_WEB_INSTRUCTIONS = "El usuario pidió crear una web o experiencia interactiva. Construye una interfaz React/JSX completa, cuidada, responsive y funcional. Al final de tu respuesta, después de una breve introducción natural en español, incluye EXACTAMENTE un bloque de código bright-react con el componente completo definido como function App() { return (...); }. No uses import ni export; React y ReactDOM ya están disponibles globalmente. Puedes usar React.useState y eventos normales. Incluye el CSS dentro de un elemento style devuelto por App cuando sea necesario. No incluyas código fuera de ese bloque, no escribas una explicación después del bloque y no generes scripts para acceder al chat, a cookies, al almacenamiento del sitio anfitrión ni a sus datos. La vista se ejecuta en un iframe aislado. La app debe funcionar sin dependencias externas ni claves API. Primero escribe una frase breve para presentar la web y luego el bloque. Si no puedes completar la petición, no emitas el bloque.";
 
 export const Route = createFileRoute("/api/ai")({
   server: {
@@ -209,7 +212,8 @@ export const Route = createFileRoute("/api/ai")({
 
               let mediaUsage = { in: 0, out: 0 };
               let creatingImage = false;
-              let creatingReact = false;
+              let creatingReact = body.resumeReact;
+              if (creatingReact) systemText += "\n" + REACT_WEB_INSTRUCTIONS;
               let videoAnalysisSelected = false;
               if (body.mode === "chat" && !body.call && !body.resumePartial && isVideoRequest) {
                 const choice = await decideMedia({
@@ -238,8 +242,9 @@ export const Route = createFileRoute("/api/ai")({
                 const decision = choice.decision;
                 if (decision.action === "create_react") {
                   creatingReact = true;
+                  if (decision.explanation) emit({ type: "reasoning", text: decision.explanation + "\n" });
                   emit({ type: "step", id: "react-web", kind: "create_web", label: "Creando web interactiva con React", state: "run" });
-                  systemText += "\nEl usuario pidió crear una web o experiencia interactiva. Construye una interfaz React/JSX completa, cuidada, responsive y funcional. Al final de tu respuesta, después de una breve introducción natural en español, incluye EXACTAMENTE un bloque de código bright-react con el componente completo definido como function App() { return (...); }. No uses import ni export; React y ReactDOM ya están disponibles globalmente. Puedes usar React.useState y eventos normales. Incluye el CSS dentro de un elemento style devuelto por App cuando sea necesario. No incluyas código fuera de ese bloque, no escribas una explicación después del bloque y no generes scripts para acceder al chat, a cookies, al almacenamiento del sitio anfitrión ni a sus datos. La vista se ejecuta en un iframe aislado. La app debe funcionar sin dependencias externas ni claves API. Primero escribe una frase breve para presentar la web y luego el bloque. Si no puedes completar la petición, no emitas el bloque."; 
+                  systemText += "\n" + REACT_WEB_INSTRUCTIONS;
                 } else if (decision.action !== "none") {
                   if (decision.explanation) emit({ type: "reasoning", text: decision.explanation + "\n" });
                   const creating = decision.action === "create_image";
