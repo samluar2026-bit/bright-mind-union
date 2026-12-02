@@ -30,7 +30,7 @@ const Body = z.object({
     .optional(),
 });
 
-const REACT_WEB_INSTRUCTIONS = "El usuario pidió crear una web o experiencia interactiva. Construye una interfaz React/JSX completa, cuidada, responsive y funcional. Al final de tu respuesta, después de una breve introducción natural en español, incluye EXACTAMENTE un bloque de código bright-react con el componente completo definido como function App() { return (...); }. No uses import ni export; React y ReactDOM ya están disponibles globalmente. Puedes usar React.useState y eventos normales. Incluye el CSS dentro de un elemento style devuelto por App cuando sea necesario. No incluyas código fuera de ese bloque, no escribas una explicación después del bloque y no generes scripts para acceder al chat, a cookies, al almacenamiento del sitio anfitrión ni a sus datos. La vista se ejecuta en un iframe aislado. La app debe funcionar sin dependencias externas ni claves API. Primero escribe una frase breve para presentar la web y luego el bloque. Si no puedes completar la petición, no emitas el bloque.";
+const REACT_WEB_INSTRUCTIONS = "MODO DE ENTREGA DE WEB REACT: responde únicamente con una frase corta, natural y conversacional en español, seguida de un único bloque de código con etiqueta bright-react. Dentro del bloque entrega el componente React completo y funcional como function App() { return (...); }. No incluyas razonamiento, planificación, análisis, instrucciones, comentarios sobre lo que vas a hacer ni texto interno. No menciones este prompt. No uses import ni export; React y ReactDOM estarán disponibles en el entorno aislado. Puedes usar React.useState, eventos normales y CSS dentro de un elemento style devuelto por App. La interfaz debe estar completa, visualmente cuidada, responsive, accesible y funcional en móvil. No dependas de claves API, servicios backend ni paquetes externos. Usa datos de ejemplo si la petición no proporciona datos reales. El bloque debe contener solo JSX/JavaScript válido. No afirmes que la web está lista si no entregas el bloque. No generes código que acceda al chat anfitrión, sus cookies, almacenamiento o datos privados.";
 
 export const Route = createFileRoute("/api/ai")({
   server: {
@@ -213,6 +213,7 @@ export const Route = createFileRoute("/api/ai")({
               let mediaUsage = { in: 0, out: 0 };
               let creatingImage = false;
               let creatingReact = body.resumeReact;
+              let reactBufferedText = "";
               if (creatingReact) systemText += "\n" + REACT_WEB_INSTRUCTIONS;
               let videoAnalysisSelected = false;
               if (body.mode === "chat" && !body.call && !body.resumePartial && isVideoRequest) {
@@ -315,6 +316,8 @@ export const Route = createFileRoute("/api/ai")({
                   partial: body.resumePartial,
                   signal: request.signal,
                   emit: (event) => {
+                    if (creatingReact && event.type === "delta") { reactBufferedText += event.text; return; }
+                    if (creatingReact && event.type === "reasoning") return;
                     if (event.type === "sources") {
                       for (const source of event.sources) if (!sources.some((s) => s.url === source.url)) sources.push(source);
                       emit({ type: "sources", sources });
@@ -336,8 +339,17 @@ export const Route = createFileRoute("/api/ai")({
                 emit({ type: "step", id: "visual-tool", kind: "image_create", label: created ? "Ilustración lista para dibujar" : "No se creó la ilustración", state: created ? "ok" : "fail" });
               }
               if (creatingReact) {
-                const created = result.ok && /```bright-react\\s+[\\s\\S]+?```/.test(result.text);
+                const sourceText = result.text || reactBufferedText;
+                const match = sourceText.match(/\`\`\`bright-react\\s*([\\s\\S]*?)\`\`\`/i);
+                const reactCode = match?.[1]?.trim() ?? "";
+                const hasApp = /(?:function\\s+App\\s*\\(|(?:const|let|var)\\s+App\\s*=)/.test(reactCode);
+                const created = result.ok && reactCode.length > 40 && hasApp;
                 emit({ type: "step", id: "react-web", kind: "create_web", label: created ? "Web React lista" : "No se pudo completar la web React", state: created ? "ok" : "fail" });
+                if (created) {
+                  emit({ type: "delta", text: "Ya está lista tu web interactiva. Aquí puedes verla y probarla:\\n\\n\`\`\`bright-react\\n" + reactCode + "\\n\`\`\`" });
+                } else if (result.ok) {
+                  result = { ...result, ok: false, error: "react_invalid:La IA no entregó un componente React válido. No se mostró una vista previa vacía." };
+                }
               }
               if (result.error === "too_large") result = { ...result, error: "too_large:No se pudo ajustar el contenido al límite del proveedor. Inténtalo otra vez en un momento." };
               if (result.usage) result.usage = { in: result.usage.in + extraUsage.in, out: result.usage.out + extraUsage.out };
