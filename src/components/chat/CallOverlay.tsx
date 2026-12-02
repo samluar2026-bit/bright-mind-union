@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { LogoMark } from "@/components/brand/Logo";
 import { supabase } from "@/integrations/supabase/client";
 import { streamAi, type AiRequest } from "@/lib/ai-client";
-import { speakSpanish } from "@/lib/browser-voice";
+import { cancelSpanishSpeech, speakSpanish } from "@/lib/browser-voice";
 import { cn } from "@/lib/utils";
 
 type State = "idle" | "listening" | "thinking" | "speaking" | "waiting";
@@ -41,7 +41,7 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
       abort.current.abort();
       if (recorder.current?.state === "recording") recorder.current.stop();
       clearCapture();
-      window.speechSynthesis?.cancel();
+      cancelSpanishSpeech();
     };
   }, []);
 
