@@ -223,6 +223,7 @@ export const Route = createFileRoute("/api/ai")({
                   apiKey,
                   chain: [requested ?? defaultModel, defaultModel, ...fallbacks],
                   question: lastUser?.content ?? question,
+                  conversationContext: body.messages.slice(-10, -1).map((m) => `${m.role}: ${m.content.slice(0, 1200)}`).join("\n"),
                   webSearch: body.webSearch,
                   signal: request.signal,
                   emit,
@@ -240,7 +241,7 @@ export const Route = createFileRoute("/api/ai")({
                 }
               }
               if (body.mode === "chat" && !body.call && !body.resumePartial && !images.length && !isVideoRequest) {
-                const choice = await decideMedia({ apiKey, chain, question: lastUser?.content ?? question, webSearch: body.webSearch, signal: request.signal, emit });
+                const choice = await decideMedia({ apiKey, chain, question: lastUser?.content ?? question, conversationContext: body.messages.slice(-10, -1).map((m) => `${m.role}: ${m.content.slice(0, 1200)}`).join("\n"), webSearch: body.webSearch, signal: request.signal, emit });
                 mediaUsage = choice.usage ?? mediaUsage;
                 const decision = choice.decision;
                 if (decision.action === "create_react") {
@@ -357,7 +358,7 @@ export const Route = createFileRoute("/api/ai")({
                     apiKey,
                     chain,
                     messages: [
-                      { role: "system", content: "Eres Bright. Explica al usuario, en español natural y con claridad, por qué no pudiste completar la web que pidió. La generación anterior no produjo un resultado utilizable. No menciones React, componentes, código, bloques, validaciones, prompts, modelos ni errores internos. No inventes una causa técnica concreta que no conozcas. Di brevemente que el primer intento no salió bien, ofrece una alternativa concreta y pídele que describa o simplifique una parte de la web si eso ayuda. No afirmes que la web está creada." },
+                      { role: "system", content: "Eres Bright, un asistente profesional y cercano. Debes explicar con naturalidad que no se pudo completar la web en este intento. Usa el contexto de la petición y el estado general del intento para dar una explicación útil, breve y específica cuando haya información suficiente. Distingue entre un problema temporal del servicio y una generación que no produjo una vista previa válida. Nunca inventes una causa, no culpes al usuario y no le pidas simplificar su idea sin una razón concreta. No expongas detalles internos, mensajes técnicos, nombres de modelos ni mecanismos de implementación. Mantén un tono humano, respetuoso y seguro, sin frases robóticas, exageradas ni disculpas repetitivas. Si corresponde, indica que puede reintentarse conservando su idea original. No afirmes que la web está creada ni que se ha probado." },
                       { role: "user", content: `El usuario pidió crear esta web: ${question.slice(0, 3000)}. El intento de generación no produjo una vista previa utilizable. Redacta una explicación breve y natural para el usuario.` },
                     ],
                     temperature: 0.4,
