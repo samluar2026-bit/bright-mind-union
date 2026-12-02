@@ -34,8 +34,11 @@ window.addEventListener("unhandledrejection", function() {
 try {
   if (!window.React || !window.ReactDOM || !window.Babel) throw new Error("No se pudieron cargar las dependencias React.");
   var transformed = Babel.transform(window.__BRIGHT_SOURCE__, { presets: ["env", "react"] }).code;
-  var mount = new Function("React", "ReactDOM", transformed + "\\nif (typeof App !== 'function') throw new Error('Falta function App().');\\nReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App));");
-  mount(React, ReactDOM);
+  var appScript = document.createElement("script");
+  appScript.textContent = transformed + "\\nwindow.__BrightApp = typeof App === 'function' ? App : null;";
+  document.body.appendChild(appScript);
+  if (typeof window.__BrightApp !== "function") throw new Error("Falta function App().");
+  ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(window.__BrightApp));
 } catch (error) {
   document.getElementById("root").innerHTML = '<div id="bright-error"></div>';
   document.getElementById("bright-error").textContent = error && error.message ? error.message : "No se pudo iniciar la vista previa.";
