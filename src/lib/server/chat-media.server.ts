@@ -14,7 +14,23 @@ export async function decideMedia(opts: { apiKey: string; chain: string[]; quest
     ],
     emit: (event) => { if (event.type === "status" || event.type === "paused") opts.emit(event); },
   });
-  if (!result.ok) throw new Error(result.error ?? "No se pudo decidir la herramienta visual.");
+  if (!result.ok) {
+    // A quota or temporary failure in the media router must not turn a video
+    // attachment into a generic server error. Continue through the vision
+    // provider chain, which has its own fallback and retry handling.
+    if (opts.question.includes("Vídeo adjunto")) {
+      return {
+        decision: {
+          action: "analyze_video" as const,
+          query: "",
+          count: 1,
+          explanation: "Voy a analizar los fotogramas del vídeo adjunto.",
+        },
+        usage: result.usage,
+      };
+    }
+    throw new Error(result.error ?? "No se pudo decidir la herramienta visual.");
+  }
   try { return { decision: Decision.parse(JSON.parse(result.text.replace(/^```(?:json)?\s*|\s*```$/g, "").trim())), usage: result.usage }; }
   catch { return { decision: { action: "none" as const, query: "", count: 1, explanation: "" }, usage: result.usage }; }
 }
