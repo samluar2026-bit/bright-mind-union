@@ -1,8 +1,8 @@
 import { supabase } from "@/integrations/supabase/client";
 
-export type AiStatus = "idle" | "connecting" | "reading" | "digesting" | "searching" | "generating" | "switching" | "waiting" | "done" | "error";
+export type AiStatus = "idle" | "connecting" | "reading" | "digesting" | "searching" | "video" | "generating" | "switching" | "waiting" | "done" | "error";
 export type Source = { title: string; url: string; id?: string; imageUrl?: string; originalImageUrl?: string; license?: string };
-export type Step = { id: string; kind: "search" | "read" | "digest" | "image_search" | "image_create"; label: string; state: "run" | "ok" | "fail"; at?: number };
+export type Step = { id: string; kind: "search" | "read" | "digest" | "image_search" | "image_create" | "video"; label: string; state: "run" | "ok" | "fail"; at?: number };
 
 export type AiRequest = {
   mode: "chat" | "tool";
@@ -177,6 +177,8 @@ export function statusLabel(s: AiStatus, info?: { detail?: string | undefined })
     }
     case "searching":
       return "Buscando en la web…";
+    case "video":
+      return "Viendo vídeo…";
     case "connecting":
     case "switching":
     case "waiting":
