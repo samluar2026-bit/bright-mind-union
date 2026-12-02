@@ -5,6 +5,10 @@
  *   where the answer stopped. The client keeps showing "Preparando la respuesta…".
  */
 const GROQ = "https://api.groq.com/openai/v1";
+const GEMINI = "https://generativelanguage.googleapis.com/v1beta/openai";
+/** Silent backup models, tried only after every Groq model; same prompt, so persona is unchanged. */
+export const GEMINI_BACKUP = ["gemini-3.5-flash-lite", "gemini-flash-latest"];
+const isGemini = (m: string) => m.startsWith("gemini-");
 
 export type GroqContent = string | ({ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } })[];
 export type GroqMessage = { role: "system" | "user" | "assistant"; content: GroqContent };
@@ -68,6 +72,7 @@ function sleep(ms: number, signal: AbortSignal) {
 }
 
 function bodyFor(model: string, messages: GroqMessage[], temperature: number, search: boolean, extras: boolean, maxTokens: number, effort: "low" | "medium") {
+  if (isGemini(model)) return { model, messages, stream: true, temperature, max_tokens: maxTokens };
   const body: Record<string, unknown> = { model, messages, stream: true, temperature, max_completion_tokens: maxTokens };
   const oss = model.startsWith("openai/gpt-oss");
   if (extras) {
@@ -115,9 +120,10 @@ export async function runEngine(opts: {
   const { apiKey, messages, temperature, search, signal, emit } = opts;
   let partial = opts.partial ?? "";
   const ids = await availableIds(apiKey);
-  let chain = opts.chain.filter((m, i, a) => a.indexOf(m) === i);
+  const geminiKey = process.env["GEMINI_API_KEY"];
+  let chain = [...opts.chain, ...(geminiKey ? GEMINI_BACKUP : [])].filter((m, i, a) => a.indexOf(m) === i);
   if (ids) {
-    const filtered = chain.filter((m) => ids.has(m));
+    const filtered = chain.filter((m) => ids.has(m) || isGemini(m));
     if (filtered.length) chain = filtered;
   }
   const deadline = Date.now() + (opts.waitBudgetMs ?? 150_000);
@@ -150,9 +156,9 @@ export async function runEngine(opts: {
       let errBody = "";
       for (const extras of [true, false]) {
         try {
-          res = await fetch(`${GROQ}/chat/completions`, {
+          res = await fetch(`${isGemini(model) ? GEMINI : GROQ}/chat/completions`, {
             method: "POST",
-            headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+            headers: { Authorization: `Bearer ${isGemini(model) ? geminiKey : apiKey}`, "Content-Type": "application/json" },
             body: JSON.stringify(bodyFor(model, msgs, temperature, search, extras, maxTokens, effort)),
             signal,
           });
@@ -174,10 +180,14 @@ export async function runEngine(opts: {
         emit({ type: "status", state: "switching", model });
         continue;
       }
-      const lim = Number(res.headers.get("x-ratelimit-limit-tokens"));
+      const lim = isGemini(model) ? 0 : Number(res.headers.get("x-ratelimit-limit-tokens"));
       if (lim) noteTpmLimit(lim);
       if (!res.ok) {
         const s = res.status;
+        if ((s === 401 || s === 403) && isGemini(model)) {
+          cooldown.set(model, Date.now() + 3_600_000);
+          continue;
+        }
         if (s === 401 || s === 403) {
           return { ok: false, text: partial, error: "auth:La clave de Groq no es válida o no tiene permisos. El administrador debe revisarla." };
         }
