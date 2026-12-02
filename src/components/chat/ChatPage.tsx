@@ -194,7 +194,7 @@ export function ChatPage() {
           }),
         );
         const res = await streamAi(
-          { mode: "chat", messages: apiMessages, model: prefs.model, temperature: prefs.temperature, language: prefs.language, webSearch: prefs.webSearch },
+          { mode: "chat", messages: apiMessages, model: prefs.model, temperature: prefs.temperature, language: prefs.language, webSearch: prefs.webSearch, instructions: prefs.instructions },
           {
             onDelta: (d) => {
               if (thoughtMs === null && (reasoning || steps.length)) {
@@ -774,6 +774,9 @@ function ChatSettings({ prefs, setPrefs }: { prefs: ReturnType<typeof usePrefs>[
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 space-y-4">
+        <div className="space-y-1">
+          <p className="text-sm font-semibold">Ajustes</p>
+        </div>
         <div className="space-y-2">
           <div className="flex items-center justify-between"><Label>Creatividad</Label><span className="font-mono text-xs text-muted-foreground">{prefs.temperature.toFixed(1)}</span></div>
           <Slider min={0} max={1.5} step={0.1} value={[prefs.temperature]} onValueChange={([v]) => setPrefs({ temperature: v ?? 0.7 })} />
@@ -794,6 +797,20 @@ function ChatSettings({ prefs, setPrefs }: { prefs: ReturnType<typeof usePrefs>[
             <p className="text-[11px] text-muted-foreground">Busca en internet y cita las fuentes.</p>
           </div>
           <Switch id="ws" checked={prefs.webSearch} onCheckedChange={(v) => setPrefs({ webSearch: v })} />
+        </div>
+        <div className="border-t pt-3">
+          <Label htmlFor="custom-instructions">Instrucciones</Label>
+          <p className="mt-1 text-[11px] text-muted-foreground">Dale instrucciones a PowerfulAI para mejorarlo</p>
+          <Textarea
+            id="custom-instructions"
+            value={prefs.instructions}
+            onChange={(e) => setPrefs({ instructions: e.target.value.slice(0, 4000) })}
+            placeholder="Escribe lo que quieres que la IA recuerde y tenga en cuenta…"
+            rows={4}
+            maxLength={4000}
+            className="mt-2 resize-y text-sm"
+          />
+          <p className="mt-1 text-[10px] text-muted-foreground">Se guardan en este navegador y se aplican a tus próximos mensajes.</p>
         </div>
       </PopoverContent>
     </Popover>
