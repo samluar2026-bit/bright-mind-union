@@ -154,8 +154,7 @@ export function ChatPage() {
   const generate = useCallback(
     async (history: ChatMsg[], convId: string) => {
       const tempId = `tmp-${crypto.randomUUID()}`;
-      const isVideoMessage = history[history.length -  1]?.attachments.some((a) => a.kind === "video") ?? false;
-      setMsgs([...history, { id: tempId, saved: false, role: "assistant", content: "", attachments: [], sources: [], pending: true, status: isVideoMessage ? "video" : "connecting" }]);
+      setMsgs([...history, { id: tempId, saved: false, role: "assistant", content: "", attachments: [], sources: [], pending: true, status: "connecting" }]);
       stickRef.current = true;
       setBusy(true);
       const ctrl = new AbortController();
@@ -205,7 +204,7 @@ export function ChatPage() {
               streamed += d;
               patchMsg(tempId, (m) => ({ content: m.content + d }));
             },
-            onStatus: (s, info) => patchMsg(tempId, { status: isVideoMessage && ["connecting", "switching", "waiting", "generating"].includes(s) ? "video" : s, statusDetail: info?.detail }),
+            onStatus: (s, info) => patchMsg(tempId, { status: s, statusDetail: info?.detail }),
             onModel: (mo) => patchMsg(tempId, { model: mo }),
             onSources: (s) => patchMsg(tempId, { sources: s }),
             onReasoning: (r) => {
