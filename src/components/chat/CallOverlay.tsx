@@ -24,7 +24,7 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
   const restart = useRef<() => Promise<void>>(async () => {});
 
   const clearCapture = () => {
-    if (frame.current !== null) cancelAnimationFrame(frame.current);
+    if (frame.current !== null) window.clearInterval(frame.current);
     frame.current = null;
     media.current?.getTracks().forEach((track) => track.stop());
     media.current = null;
@@ -138,10 +138,14 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
         analyser.getByteTimeDomainData(samples);
         const rms = Math.sqrt(samples.reduce((sum, n) => sum + ((n - 128) / 128) ** 2, 0) / samples.length);
         if (rms > 0.025) { heard = true; lastSound = Date.now(); }
-        if ((heard && Date.now() - lastSound > 1400) || Date.now() - began > 60_000) { rec.stop(); return; }
-        frame.current = requestAnimationFrame(check);
+        if ((heard && Date.now() - lastSound > 1400) || Date.now() - began > 60_000) {
+          if (frame.current !== null) window.clearInterval(frame.current);
+          frame.current = null;
+          rec.stop();
+        }
       };
-      check();
+      // A timer keeps listening even when the browser pauses animation frames.
+      frame.current = window.setInterval(check, 100);
     } catch {
       clearCapture();
       muted.current = true;
