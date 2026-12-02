@@ -614,11 +614,11 @@ function MessageRow({ msg, canRegenerate, canEdit, onRegenerate, onEdit }: { msg
     }
 
     const plainText = cleanCitations(msg.content)
-      .replace(/\\`{3}[\\s\\S]*?\\`{3}/g, " ")
-      .replace(/!\\[[^\\]]*\\]\\([^)]*\\)/g, " ")
-      .replace(/\\[([^\\]]+)\\]\\([^)]*\\)/g, "$1")
-      .replace(/[#*_~>\\`|]/g, " ")
-      .replace(/\\s+/g, " ")
+      .replace(/`{3}[\s\S]*?`{3}/g, " ")
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+      .replace(/[#*_~>`|]/g, " ")
+      .replace(/\s+/g, " ")
       .trim();
     if (!plainText) return;
 
