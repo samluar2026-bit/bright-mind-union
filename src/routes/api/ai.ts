@@ -340,13 +340,13 @@ export const Route = createFileRoute("/api/ai")({
               }
               if (creatingReact) {
                 const sourceText = result.text || reactBufferedText;
-                const match = sourceText.match(/\`\`\`bright-react\\s*([\\s\\S]*?)\`\`\`/i);
+                const match = sourceText.match(/```bright-react\s*([\s\S]*?)```/i);
                 const reactCode = match?.[1]?.trim() ?? "";
-                const hasApp = /(?:function\\s+App\\s*\\(|(?:const|let|var)\\s+App\\s*=)/.test(reactCode);
+                const hasApp = /(?:function\s+App\s*\(|(?:const|let|var)\s+App\s*=)/.test(reactCode);
                 const created = result.ok && reactCode.length > 40 && hasApp;
                 emit({ type: "step", id: "react-web", kind: "create_web", label: created ? "Web interactiva preparada" : "Revisando qué ocurrió", state: created ? "ok" : "run" });
                 if (created) {
-                  emit({ type: "delta", text: "Ya está lista tu web interactiva. Aquí puedes verla y probarla:\\n\\n\`\`\`bright-react\\n" + reactCode + "\\n\`\`\`" });
+                  emit({ type: "delta", text: "Ya está lista tu web interactiva. Aquí puedes verla y probarla:\n\n```bright-react\n" + reactCode + "\n```" });
                 } else if (result.ok) {
                   // Ask the model to explain the failed generation in ordinary language.
                   // Never expose parser details or internal component-validation messages.
