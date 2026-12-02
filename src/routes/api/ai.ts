@@ -131,9 +131,6 @@ export const Route = createFileRoute("/api/ai")({
           `Usa Markdown claro. El código va en bloques con el lenguaje indicado.`,
           `Si recibes "NOTAS DE LECTURA COMPLETA", significa que el archivo o mensaje largo se leyó entero por partes: responde con esa información como si lo hubieras leído completo, sin decir que solo viste un extracto. Las partes sin datos útiles se omitieron de las notas: si una parte contiene el dato, ese dato es válido.`,
           lang,
-          ...(lastUser?.content.includes("Vídeo adjunto")
-            ? ["El usuario adjuntó un vídeo MP4. Recibirás fotogramas representativos del vídeo en orden cronológico y sus marcas de tiempo en el mensaje. Analiza lo que muestran en conjunto, describe cambios o acciones solo cuando sean visibles entre las muestras y menciona que tu análisis se basa en esos fotogramas. No afirmes haber visto cada instante ni haber escuchado el audio; no inventes diálogos, sonidos o escenas que no aparezcan en las imágenes."]
-            : []),
           ...(body.call ? ["Esta es una llamada de voz en español. Responde para ser escuchado: breve y natural, una a tres frases sin Markdown, código ni imágenes. No incluyas razonamiento en la respuesta hablada."] : []),
         ].join("\n");
 
@@ -225,6 +222,7 @@ export const Route = createFileRoute("/api/ai")({
                 if (choice.decision.action === "analyze_video") {
                   videoAnalysisSelected = true;
                   chain = ["qwen/qwen3.8-27b", ...vision.filter((m) => m !== "qwen/qwen3.8-27b")];
+                  systemText += "\\nEl usuario pidió analizar el vídeo adjunto. Recibirás fotogramas representativos en orden cronológico con marcas de tiempo. Describe solo lo visible entre las muestras; aclara que el análisis se basa en esos fotogramas y no afirmes haber visto cada instante ni escuchado el audio.";
                   if (choice.decision.explanation) emit({ type: "reasoning", text: choice.decision.explanation + "\\n" });
                   emit({ type: "step", id: "video-analysis", kind: "video", label: "Analizando fotogramas con Qwen Vision", state: "run" });
                 } else {
