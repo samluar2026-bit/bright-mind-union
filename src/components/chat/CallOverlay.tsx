@@ -210,7 +210,7 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
       </div>
       <p role="status" className="mt-8 h-6 text-center text-sm text-muted-foreground">{labels[state]}</p>
       <div className="mt-10 flex gap-6">
-        <Button variant={state === "listening" ? "brand" : "secondary"} size="icon" className="h-14 w-14 rounded-full" onClick={toggle} disabled={state !== "idle" && state !== "listening"} aria-label={state === "listening" ? "Silenciar micrófono" : "Encender micrófono"} title={state === "listening" ? "Silenciar micrófono" : "Encender micrófono"}>
+        <Button variant={state === "listening" ? "brand" : "secondary"} size="icon" className="h-14 w-14 rounded-full" onClick={toggle} disabled={state !== "idle" && state !== "listening"} aria-label={state === "listening" ? "Terminar de hablar y enviar audio" : "Encender micrófono"} title={state === "listening" ? "Terminar de hablar y enviar audio" : "Encender micrófono"}>
           {state === "thinking" || state === "waiting" ? <Loader2 className="animate-spin" /> : state === "listening" ? <Mic /> : <MicOff />}
         </Button>
         <Button variant="destructive" size="icon" className="h-14 w-14 rounded-full" onClick={onClose} aria-label="Terminar llamada" title="Terminar llamada"><PhoneOff /></Button>
