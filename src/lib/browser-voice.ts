@@ -16,24 +16,68 @@ export function spokenText(text: string) {
   return text.replace(/```[\s\S]*?```/g, " ").replace(/!\[[^\]]*\]\([^)]*\)/g, " ").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/【[^】]*】/g, "").replace(/[*#_`>]/g, "").trim();
 }
 
-export function speakSpanish(text: string, onEnd: () => void, onError: () => void) {
+/** Speaks Spanish with the browser's speech engine, waiting for Android/Chrome voices to load. */
+export async function speakSpanish(text: string, onEnd: () => void, onError: () => void) {
   const speech = window.speechSynthesis;
   if (!speech) { onError(); return; }
+
+  const clean = spokenText(text);
+  const chunks = clean.match(/[^.!?\n]+[.!?]?/g) ?? [];
+  if (!chunks.length) { onEnd(); return; }
+
+  // On some mobile browsers the voice list is empty until the voiceschanged event fires.
+  let voices = speech.getVoices();
+  if (!voices.length) {
+    await new Promise<void>((resolve) => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        speech.removeEventListener("voiceschanged", loadVoices);
+        resolve();
+      };
+      const loadVoices = () => {
+        voices = speech.getVoices();
+        if (voices.length) finish();
+      };
+      const timer = window.setTimeout(finish, 1500);
+      speech.addEventListener("voiceschanged", loadVoices);
+      // Recheck after subscribing to avoid missing an event between getVoices and listener setup.
+      loadVoices();
+    });
+    voices = speech.getVoices();
+  }
+
   speech.cancel();
-  const chunks = spokenText(text).match(/[^.!?\n]+[.!?]?/g) ?? [];
+  speech.resume();
   let index = 0;
+  let settled = false;
+  const fail = () => {
+    if (settled) return;
+    settled = true;
+    onError();
+  };
+  const finish = () => {
+    if (settled) return;
+    settled = true;
+    onEnd();
+  };
   const next = () => {
+    if (settled) return;
     const chunk = chunks[index++];
-    if (!chunk) { onEnd(); return; }
-    const utterance = new SpeechSynthesisUtterance(chunk);
-    const voice = chooseSpanishVoice(speech.getVoices());
+    if (!chunk) { finish(); return; }
+    const utterance = new SpeechSynthesisUtterance(chunk.trim());
+    const voice = chooseSpanishVoice(voices);
     if (voice) utterance.voice = voice;
     utterance.lang = voice?.lang ?? "es-PE";
     utterance.pitch = VOICE_PITCH;
     utterance.rate = VOICE_RATE;
     utterance.onend = next;
-    utterance.onerror = onError;
+    utterance.onerror = fail;
     speech.speak(utterance);
+    // Android Chrome can leave speech paused after cancel(), even for a new utterance.
+    speech.resume();
   };
   next();
 }
