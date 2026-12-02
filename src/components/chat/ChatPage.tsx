@@ -599,8 +599,9 @@ function MessageRow({ msg, canRegenerate, canEdit, onRegenerate, onEdit }: { msg
   const showThanksShare = msg.role === "assistant" && !msg.pending && !msg.error && isGratitudeReply(msg.content);
   const shareBrightWithFriends = () => {
     const shareMessage = `¡Hola! 👋 Te comparto Bright, la IA de POWERFUL AI. Puedes conversar, aprender y crear cosas con ella. Pensé que te podría gustar. ¡Pruébala! 🤖❤️\n\n${window.location.origin}`;
-    const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(shareMessage)}`;
-    window.open(whatsappUrl, "_blank", "noopener,noreferrer");
+    const whatsappUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(shareMessage)}`;
+    // Navigate in the current tab so mobile browsers do not block it as a popup.
+    window.location.href = whatsappUrl;
   };
 
   useEffect(() => () => {
