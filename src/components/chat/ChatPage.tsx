@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
-  ArrowUp, Check, Copy, FileText, Globe, Loader2, MessageSquarePlus, MoreHorizontal, PanelLeft, Paperclip, Pencil, Pin, PinOff, Video, Volume2, Pause, Play,
+  ArrowUp, Check, Copy, FileText, Globe, Heart, Loader2, MessageSquarePlus, MoreHorizontal, PanelLeft, Paperclip, Pencil, Pin, PinOff, Share2, Video, Volume2, Pause, Play,
   RefreshCw, Search, SlidersHorizontal, Sparkles, Square, Trash2, X, ExternalLink, AlertTriangle, Phone,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -61,6 +61,12 @@ const SUGGESTIONS = [
 
 /** Removes the search tool's internal citation marks (e.g. 【6†L16-L22】) from answers. */
 export const cleanCitations = (t: string) => t.replace(/【[^】]*†[^】]*】/g, "");
+
+function isGratitudeReply(text: string) {
+  const opening = text.trim().slice(0, 220).toLowerCase();
+  return /^(?:¡|¿)?(?:muchas gracias|mil gracias|gracias(?: de nuevo| por\b|,|\.|!|\s|$)|te agradezco|agradezco|ha sido un placer|un placer ayudarte|me alegra (?:haber|poder) ayud(?:arte|arte)|encantad[oa] de ayudar|con gusto|no hay de qué|de nada|a ti también)/i.test(opening)
+    || /\b(?:me alegra haberte ayudado|encantado de haberte ayudado|fue un placer ayudarte)\b/i.test(opening);
+}
 
 const errorText = (e: unknown) => (e instanceof AiError || e instanceof Error ? e.message : "No se pudo completar la respuesta.");
 
@@ -590,6 +596,13 @@ function MessageRow({ msg, canRegenerate, canEdit, onRegenerate, onEdit }: { msg
   const [speechState, setSpeechState] = useState<"idle" | "speaking" | "paused">("idle");
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
 
+  const showThanksShare = msg.role === "assistant" && !msg.pending && !msg.error && isGratitudeReply(msg.content);
+  const shareBrightWithFriends = () => {
+    const shareMessage = `¡Hola! 👋 Te comparto Bright, la IA de POWERFUL AI. Puedes conversar, aprender y crear cosas con ella. Pensé que te podría gustar. ¡Pruébala! 🤖❤️\n\n${window.location.origin}`;
+    const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(shareMessage)}`;
+    window.open(whatsappUrl, "_blank", "noopener,noreferrer");
+  };
+
   useEffect(() => () => {
     if (utteranceRef.current) {
       window.speechSynthesis?.cancel();
@@ -725,6 +738,22 @@ function MessageRow({ msg, canRegenerate, canEdit, onRegenerate, onEdit }: { msg
             {msg.pending && msg.status && msg.status !== "generating" && (
               <p className="mt-1 flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" /> {statusLabel(msg.status, { detail: msg.statusDetail })}</p>
             )}
+          </div>
+        )}
+        {showThanksShare && (
+          <div className="mt-4 flex items-center gap-3 rounded-2xl border border-rose-500/25 bg-rose-500/5 p-3">
+            <div className="relative grid h-12 w-12 shrink-0 place-items-center" aria-hidden="true">
+              <LogoMark className="absolute h-10 w-10 opacity-20" />
+              <span className="absolute bottom-1 h-3 w-0.5 rotate-[-28deg] rounded-full bg-rose-600" />
+              <Heart className="relative z-10 h-9 w-9 fill-rose-600 text-rose-600 drop-shadow-sm" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold">Comparte Bright con tus patas</p>
+              <p className="text-xs text-muted-foreground">Pásales la IA para que también la prueben.</p>
+            </div>
+            <Button size="sm" variant="outline" onClick={shareBrightWithFriends} className="shrink-0 gap-1.5 border-rose-500/30 hover:bg-rose-500/10">
+              <Share2 className="h-4 w-4" /> Compartir
+            </Button>
           </div>
         )}
         {msg.error && (
