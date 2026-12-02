@@ -340,15 +340,40 @@ export const Route = createFileRoute("/api/ai")({
               }
               if (creatingReact) {
                 const sourceText = result.text || reactBufferedText;
-                const match = sourceText.match(/```bright-react\s*([\s\S]*?)```/i);
+                const match = sourceText.match(/\`\`\`bright-react\\s*([\\s\\S]*?)\`\`\`/i);
                 const reactCode = match?.[1]?.trim() ?? "";
-                const hasApp = /(?:function\s+App\s*\(|(?:const|let|var)\s+App\s*=)/.test(reactCode);
+                const hasApp = /(?:function\\s+App\\s*\\(|(?:const|let|var)\\s+App\\s*=)/.test(reactCode);
                 const created = result.ok && reactCode.length > 40 && hasApp;
-                emit({ type: "step", id: "react-web", kind: "create_web", label: created ? "Web React lista" : "No se pudo completar la web React", state: created ? "ok" : "fail" });
+                emit({ type: "step", id: "react-web", kind: "create_web", label: created ? "Web interactiva preparada" : "Revisando qué ocurrió", state: created ? "ok" : "run" });
                 if (created) {
-                  emit({ type: "delta", text: "Ya está lista tu web interactiva. Aquí puedes verla y probarla:\n\n```bright-react\n" + reactCode + "\n```" });
+                  emit({ type: "delta", text: "Ya está lista tu web interactiva. Aquí puedes verla y probarla:\\n\\n\`\`\`bright-react\\n" + reactCode + "\\n\`\`\`" });
                 } else if (result.ok) {
-                  result = { ...result, ok: false, error: "react_invalid:La IA no entregó un componente React válido. No se mostró una vista previa vacía." };
+                  // Ask the model to explain the failed generation in ordinary language.
+                  // Never expose parser details or internal component-validation messages.
+                  const explanation = await runEngine({
+                    apiKey,
+                    chain,
+                    messages: [
+                      { role: "system", content: "Eres Bright. Explica al usuario, en español natural y con claridad, por qué no pudiste completar la web que pidió. La generación anterior no produjo un resultado utilizable. No menciones React, componentes, código, bloques, validaciones, prompts, modelos ni errores internos. No inventes una causa técnica concreta que no conozcas. Di brevemente que el primer intento no salió bien, ofrece una alternativa concreta y pídele que describa o simplifique una parte de la web si eso ayuda. No afirmes que la web está creada." },
+                      { role: "user", content: `El usuario pidió crear esta web: ${question.slice(0, 3000)}. El intento de generación no produjo una vista previa utilizable. Redacta una explicación breve y natural para el usuario.` },
+                    ],
+                    temperature: 0.4,
+                    search: false,
+                    signal: request.signal,
+                    emit: (event) => { if (event.type === "delta") emit(event); },
+                  });
+                  emit({ type: "step", id: "react-web", kind: "create_web", label: "Te explico qué pasó", state: "fail" });
+                  if (explanation.ok && explanation.text.trim()) {
+                    result = { ...explanation, usage: { in: (result.usage?.in ?? 0) + (explanation.usage?.in ?? 0), out: (result.usage?.out ?? 0) + (explanation.usage?.out ?? 0) } };
+                  } else {
+                    result = { ...result, ok: false, error: "react_generation:El primer intento no salió como esperaba. Puedes volver a intentarlo con una descripción más sencilla o dividir la web en partes." };
+                  }
+                } else {
+                  emit({ type: "step", id: "react-web", kind: "create_web", label: "No se pudo completar el intento", state: "fail" });
+                  const friendly = result.error?.startsWith("provider:")
+                    ? "Ahora mismo el servicio de IA no está respondiendo correctamente. Tu solicitud no se ha perdido; inténtalo de nuevo dentro de un momento."
+                    : "Hubo un problema temporal mientras preparaba la web. Inténtalo otra vez en un momento.";
+                  result = { ...result, error: `react_generation:${friendly}` };
                 }
               }
               if (result.error === "too_large") result = { ...result, error: "too_large:No se pudo ajustar el contenido al límite del proveedor. Inténtalo otra vez en un momento." };
