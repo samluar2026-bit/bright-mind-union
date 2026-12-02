@@ -7,6 +7,7 @@ const Decision = z.object({ action: z.enum(["none", "search_images", "create_ima
 
 function isExplicitWebsiteCreationRequest(question: string): boolean {
   const q = question.toLowerCase().replace(/[¿?¡!.,;:()[\]{}]/g, " ").replace(/\s+/g, " ").trim();
+  if (/^(?:c[oó]mo|qu[eé]|por qu[eé]|d[oó]nde|cu[aá]ndo)\\b/.test(q)) return false;
   const target = "(?:web|p[aá]gina(?: web)?|sitio(?: web)?|landing(?: page)?|aplicaci[oó]n web|app web|minijuego(?: web)?|juego web)";
   const directAction = new RegExp("\\b(?:crea(?:r|me)?|haz(?:me)?|construye|diseñ(?:a|ar)|desarroll(?:a|ar)|program(?:a|ar)|mont(?:a|ar)|arm(?:a|ar)|genera(?:r)?)\\b(?:\\s+\\w+){0,3}\\s+" + target + "\\b");
   const wantAction = new RegExp("\\b(?:quiero|necesito)\\b(?:\\s+\\w+){0,4}\\s+" + target + "\\b");
