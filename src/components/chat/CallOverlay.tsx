@@ -5,62 +5,10 @@ import { Button } from "@/components/ui/button";
 import { LogoMark } from "@/components/brand/Logo";
 import { supabase } from "@/integrations/supabase/client";
 import { streamAi, type AiRequest } from "@/lib/ai-client";
-import { chooseSpanishVoice, spokenText } from "@/lib/browser-voice";
+import { speakSpanish } from "@/lib/browser-voice";
 import { cn } from "@/lib/utils";
 
 type State = "idle" | "listening" | "thinking" | "speaking" | "waiting";
-
-function speakCallResponse(text: string, onEnd: () => void, onError: () => void) {
-  const speech = window.speechSynthesis;
-  if (!speech) { onError(); return; }
-  let finished = false;
-  const fail = () => { if (!finished) { finished = true; onError(); } };
-  const done = () => { if (!finished) { finished = true; onEnd(); } };
-
-  speech.cancel();
-  speech.resume();
-
-  const play = () => {
-    if (finished) return;
-    const chunks = spokenText(text).match(/[^.!?\\n]+[.!?]?/g) ?? [];
-    if (!chunks.length) { done(); return; }
-    let index = 0;
-    const nextChunk = () => {
-      if (finished) return;
-      const chunk = chunks[index++];
-      if (!chunk) { done(); return; }
-      const utterance = new SpeechSynthesisUtterance(chunk);
-      const voice = chooseSpanishVoice(speech.getVoices());
-      if (voice) utterance.voice = voice;
-      utterance.lang = voice?.lang ?? "es-PE";
-      utterance.pitch = 1.10;
-      utterance.rate = 1.08;
-      utterance.onend = nextChunk;
-      utterance.onerror = (event) => {
-        if (event.error === "canceled" || event.error === "interrupted") return;
-        fail();
-      };
-      speech.speak(utterance);
-      // Android browsers can leave speech synthesis paused after microphone capture.
-      speech.resume();
-    };
-    nextChunk();
-  };
-
-  if (speech.getVoices().length) {
-    play();
-  } else {
-    let settled = false;
-    const ready = () => {
-      if (settled) return;
-      settled = true;
-      speech.removeEventListener("voiceschanged", ready);
-      play();
-    };
-    speech.addEventListener("voiceschanged", ready);
-    window.setTimeout(ready, 1200);
-  }
-}
 
 /** A call owns its audio and cancellation lifecycle, separate from the text conversation. */
 export function CallOverlay({ onClose }: { onClose: () => void }) {
@@ -138,7 +86,7 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
       if (!active.current || abort.current.signal.aborted) return;
       history.current.push({ role: "assistant", content: answer.text });
       setState("speaking");
-      speakCallResponse(answer.text, resume, () => {
+      speakSpanish(answer.text, resume, () => {
         if (!active.current) return;
         muted.current = true;
         setState("idle");
@@ -214,8 +162,6 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
       clearCapture();
       setState("idle");
     } else if (state === "idle") {
-      window.speechSynthesis?.cancel();
-      window.speechSynthesis?.resume();
       muted.current = false;
       void start();
     }
