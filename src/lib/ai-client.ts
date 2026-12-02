@@ -12,6 +12,7 @@ export type AiRequest = {
   temperature?: number;
   language?: string;
   webSearch?: boolean;
+  instructions?: string;
   resumeReact?: boolean;
   tool?: { slug: string; values: Record<string, string>; documentText?: string; images?: string[] };
 };
