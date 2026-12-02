@@ -588,85 +588,69 @@ function MessageRow({ msg, canRegenerate, canEdit, onRegenerate, onEdit }: { msg
   const [draft, setDraft] = useState(msg.content);
   const [preview, setPreview] = useState<ImageAtt | null>(null);
   const [speechState, setSpeechState] = useState<"idle" | "speaking" | "paused">("idle");
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const audioUrlRef = useRef<string | null>(null);
+  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
 
   useEffect(() => () => {
-    audioRef.current?.pause();
-    audioRef.current = null;
-    if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
-    audioUrlRef.current = null;
+    if (utteranceRef.current) {
+      window.speechSynthesis?.cancel();
+      utteranceRef.current = null;
+    }
   }, []);
 
-  const speak = async () => {
-    if (speechState === "speaking" && audioRef.current) {
-      audioRef.current.pause();
+  const speak = () => {
+    if (!("speechSynthesis" in window)) {
+      toast.error("Tu navegador no admite lectura de voz.");
+      return;
+    }
+    if (speechState === "speaking") {
+      window.speechSynthesis.pause();
       setSpeechState("paused");
       return;
     }
-    if (speechState === "paused" && audioRef.current) {
-      try {
-        await audioRef.current.play();
-        setSpeechState("speaking");
-      } catch {
-        toast.error("No se pudo reanudar el audio.");
-      }
+    if (speechState === "paused") {
+      window.speechSynthesis.resume();
+      setSpeechState("speaking");
       return;
     }
 
     const plainText = cleanCitations(msg.content)
-      .replace(/\`{3}[\s\S]*?\`{3}/g, " ")
-      .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
-      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-      .replace(/[#*_~>\`|]/g, " ")
-      .replace(/\s+/g, " ")
+      .replace(/\\`{3}[\\s\\S]*?\\`{3}/g, " ")
+      .replace(/!\\[[^\\]]*\\]\\([^)]*\\)/g, " ")
+      .replace(/\\[([^\\]]+)\\]\\([^)]*\\)/g, "$1")
+      .replace(/[#*_~>\\`|]/g, " ")
+      .replace(/\\s+/g, " ")
       .trim();
     if (!plainText) return;
 
-    setSpeechState("speaking");
-    try {
-      const response = await fetch("/api/speech", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: plainText }),
-      });
-      if (!response.ok) {
-        const error = await response.json().catch(() => null) as { message?: string } | null;
-        throw new Error(error?.message || "No se pudo generar la voz.");
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(plainText);
+    utterance.lang = navigator.language || "es-ES";
+    const availableVoices = window.speechSynthesis.getVoices();
+    const spanishVoices = availableVoices.filter((voice) => voice.lang.toLowerCase().startsWith("es"));
+    const masculineVoice = spanishVoices.find((voice) => /male|mascul|hombre|masculino/i.test(voice.name));
+    utterance.voice = masculineVoice ?? spanishVoices[0] ?? null;
+    utterance.pitch = 1.12;
+    utterance.rate = 1.08;
+    utterance.onend = () => {
+      if (utteranceRef.current === utterance) {
+        utteranceRef.current = null;
+        setSpeechState("idle");
       }
-      const blob = await response.blob();
-      if (!blob.size) throw new Error("Cartesia devolvió un audio vacío.");
-      if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
-      const url = URL.createObjectURL(blob);
-      audioUrlRef.current = url;
-      const audio = new Audio(url);
-      audioRef.current = audio;
-      audio.onended = () => {
-        if (audioRef.current === audio) {
-          audioRef.current = null;
-          setSpeechState("idle");
-        }
-      };
-      audio.onerror = () => {
-        if (audioRef.current === audio) {
-          audioRef.current = null;
-          setSpeechState("idle");
-          toast.error("No se pudo reproducir el audio generado.");
-        }
-      };
-      await audio.play();
-    } catch (error) {
-      audioRef.current = null;
-      setSpeechState("idle");
-      toast.error(error instanceof Error ? error.message : "No se pudo generar la voz.");
-    }
+    };
+    utterance.onerror = () => {
+      if (utteranceRef.current === utterance) {
+        utteranceRef.current = null;
+        setSpeechState("idle");
+      }
+    };
+    utteranceRef.current = utterance;
+    setSpeechState("speaking");
+    window.speechSynthesis.speak(utterance);
   };
 
   const stopSpeaking = () => {
-    audioRef.current?.pause();
-    audioRef.current = null;
-    if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
-    audioUrlRef.current = null;
+    window.speechSynthesis?.cancel();
+    utteranceRef.current = null;
     setSpeechState("idle");
   };
 
