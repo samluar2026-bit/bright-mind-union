@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
-  ArrowUp, Check, Copy, FileText, Globe, Loader2, MessageSquarePlus, MoreHorizontal, PanelLeft, Paperclip, Pencil, Pin, PinOff,
+  ArrowUp, Check, Copy, FileText, Globe, Loader2, MessageSquarePlus, MoreHorizontal, PanelLeft, Paperclip, Pencil, Pin, PinOff, Video,
   RefreshCw, Search, SlidersHorizontal, Sparkles, Square, Trash2, X, ExternalLink, AlertTriangle, Phone,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -14,7 +14,7 @@ import { streamAi, statusLabel, AiError, type AiStatus, type Source, type Step }
 import { ReasoningPanel } from "@/components/chat/ReasoningPanel";
 import { VoiceButton } from "@/components/chat/VoiceButton";
 import { CallOverlay } from "@/components/chat/CallOverlay";
-import { ACCEPT, docsFor, fileToAttachment, imageDataUrl, storable, uploadImage, type Attachment, type ImageAtt } from "@/lib/chat-files";
+import { ACCEPT, docsFor, fileToAttachment, imageDataUrl, storable, uploadImage, videoToAttachment, type Attachment, type ImageAtt } from "@/lib/chat-files";
 import { Markdown } from "@/components/common/Markdown";
 import { Logo, LogoMark } from "@/components/brand/Logo";
 
@@ -177,12 +177,20 @@ export function ChatPage() {
         const lastIdx = history.length - 1;
         const apiMessages = await Promise.all(
           history.map(async (m, i) => {
+            const visualAttachments = m.attachments.flatMap((a) =>
+              a.kind === "image" ? [a] : a.kind === "video" ? a.frames.map((frame) => frame.image) : [],
+            );
             const images =
               i === lastIdx && m.role === "user"
-                ? (await Promise.all(m.attachments.filter((a): a is ImageAtt => a.kind === "image").map(imageDataUrl))).filter((x): x is string => !!x)
+                ? (await Promise.all(visualAttachments.map(imageDataUrl))).filter((x): x is string => !!x)
                 : [];
+            const videos = m.attachments.filter((a) => a.kind === "video");
+            const videoContext = videos.map((v) =>
+              `Vídeo adjunto "${v.name}" (duración ${v.duration.toFixed(1)} segundos). Fotogramas analizados en: ${v.frames.map((f) => `${f.timestamp.toFixed(1)} s`).join(", ")}. Analiza estos fotogramas en orden como muestras del vídeo; distingue lo visible de lo que no puede confirmarse.`,
+            ).join("\n");
             const docs = docsFor(m.attachments, i === lastIdx);
-            return { role: m.role, content: m.content, ...(docs.length ? { docs } : {}), ...(images.length ? { images } : {}) };
+            const messageContent = [m.content, videoContext].filter(Boolean).join("\n\n");
+            return { role: m.role, content: messageContent, ...(docs.length ? { docs } : {}), ...(images.length ? { images } : {}) };
           }),
         );
         const res = await streamAi(
@@ -257,7 +265,11 @@ export function ChatPage() {
         ownThreadRef.current = convId;
         navigate({ to: "/chat/$threadId", params: { threadId: convId }, replace: true });
       }
-      const uploaded = await Promise.all(attachments.map((a) => (a.kind === "image" ? uploadImage(user.id, a) : a)));
+      const uploaded = await Promise.all(attachments.map(async (a) => {
+        if (a.kind === "image") return uploadImage(user.id, a);
+        if (a.kind === "video") return { ...a, frames: await Promise.all(a.frames.map(async (frame) => ({ ...frame, image: await uploadImage(user.id, frame.image) }))) };
+        return a;
+      }));
       const { data: um, error: ue } = await supabase
         .from("messages")
         .insert({ conversation_id: convId, role: "user", content, attachments: storable(uploaded) as unknown as Json })
@@ -304,10 +316,15 @@ export function ChatPage() {
     const maxMb = Math.min(plan?.max_file_mb ?? 4, 10);
     for (const f of list) {
       try {
-        const att = await fileToAttachment(f, maxMb);
+        const isMp4 = f.type === "video/mp4" || /\.mp4$/i.test(f.name);
+        const att = isMp4 ? await videoToAttachment(f) : await fileToAttachment(f, maxMb);
         setAtts((cur) => {
-          if (att.kind === "image" && cur.filter((a) => a.kind === "image").length >= 3) {
-            toast.error("Máximo 3 imágenes por mensaje.");
+          if (att.kind === "video" && cur.some((a) => a.kind === "video" || a.kind === "image")) {
+            toast.error("Adjunta un vídeo por mensaje y no lo combines con imágenes.");
+            return cur;
+          }
+          if (att.kind === "image" && (cur.some((a) => a.kind === "video") || cur.filter((a) => a.kind === "image").length >= 3)) {
+            toast.error("Máximo 3 imágenes por mensaje; no se pueden combinar con un vídeo.");
             return cur;
           }
           if (cur.length >= 6) {
@@ -463,7 +480,7 @@ export function ChatPage() {
                   setTimeout(() => taRef.current?.focus(), 30);
                 }}
               />
-              <Button variant="ghost" size="icon" className="shrink-0" onClick={() => fileRef.current?.click()} aria-label="Adjuntar archivos o imágenes" title="Adjuntar imágenes, PDF, HTML o texto">
+              <Button variant="ghost" size="icon" className="shrink-0" onClick={() => fileRef.current?.click()} aria-label="Adjuntar archivos o imágenes" title="Adjuntar MP4 (hasta 899 MB), imágenes, PDF o documentos">
                 <Paperclip />
               </Button>
               <Button
@@ -539,7 +556,7 @@ function EmptyState({ onPick }: { onPick: (s: string) => void }) {
 function AttachmentChip({ att, onRemove }: { att: Attachment; onRemove?: () => void }) {
   return (
     <span className="group relative inline-flex max-w-[220px] items-center gap-2 rounded-lg border bg-card px-2 py-1.5 text-xs">
-      {att.kind === "image" ? <AttImage att={att} className="h-9 w-9 rounded object-cover" /> : <FileText className="h-4 w-4 shrink-0 text-neon" />}
+      {att.kind === "image" ? <AttImage att={att} className="h-9 w-9 rounded object-cover" /> : att.kind === "video" ? <Video className="h-4 w-4 shrink-0 text-neon" /> : <FileText className="h-4 w-4 shrink-0 text-neon" />}
       <span className="truncate">{att.name}</span>
       {onRemove && (
         <button onClick={onRemove} className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground" aria-label={`Quitar ${att.name}`}>
@@ -579,7 +596,7 @@ function MessageRow({ msg, canRegenerate, canEdit, onRegenerate, onEdit }: { msg
 
   if (msg.role === "user") {
     const images = msg.attachments.filter((a): a is ImageAtt => a.kind === "image");
-    const docs = msg.attachments.filter((a) => a.kind === "doc");
+    const docs = msg.attachments.filter((a) => a.kind === "doc" || a.kind === "video");
     return (
       <div className="group flex flex-col items-end gap-1.5">
         {images.length > 0 && (
