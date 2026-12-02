@@ -2,6 +2,10 @@ export const VOICE_PITCH = 1.10;
 export const VOICE_RATE = 1.08;
 const LOCALES = ["es-PE", "es-419", "es-US", "es-MX", "es-ES"];
 
+// Keep the active utterance strongly referenced while Chrome is speaking.
+let currentUtterance: SpeechSynthesisUtterance | null = null;
+let activeSpeechId = 0;
+
 export function chooseSpanishVoice<T extends { lang: string; name: string }>(voices: T[]): T | undefined {
   const spanish = voices.filter((v) => /^es(?:-|$)/i.test(v.lang));
   const masculine = spanish.filter((v) => /male|masculin|diego|jorge|pablo|carlos|miguel|juan|raul|raúl|antonio|andres|andrés|alvaro|álvaro/i.test(v.name) && !/female/i.test(v.name));
@@ -16,24 +20,89 @@ export function spokenText(text: string) {
   return text.replace(/```[\s\S]*?```/g, " ").replace(/!\[[^\]]*\]\([^)]*\)/g, " ").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/【[^】]*】/g, "").replace(/[*#_`>]/g, "").trim();
 }
 
+function waitForVoices(speech: SpeechSynthesis): Promise<SpeechSynthesisVoice[]> {
+  const available = speech.getVoices();
+  if (available.length) return Promise.resolve(available);
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeout);
+      speech.removeEventListener("voiceschanged", handleVoicesChanged);
+      resolve(speech.getVoices());
+    };
+    const handleVoicesChanged = () => finish();
+    const timeout = window.setTimeout(finish, 1500);
+    speech.addEventListener("voiceschanged", handleVoicesChanged);
+    // Some Android/Chrome builds populate the list shortly after the first read
+    // without reliably dispatching voiceschanged.
+    if (speech.getVoices().length) finish();
+  });
+}
+
 export function speakSpanish(text: string, onEnd: () => void, onError: () => void) {
   const speech = window.speechSynthesis;
   if (!speech) { onError(); return; }
+
+  const requestId = ++activeSpeechId;
+  currentUtterance = null;
   speech.cancel();
+  // Chrome on Android can retain a paused synthesis state after cancel().
+  speech.resume();
+
   const chunks = spokenText(text).match(/[^.!?\n]+[.!?]?/g) ?? [];
-  let index = 0;
-  const next = () => {
-    const chunk = chunks[index++];
-    if (!chunk) { onEnd(); return; }
-    const utterance = new SpeechSynthesisUtterance(chunk);
-    const voice = chooseSpanishVoice(speech.getVoices());
-    if (voice) utterance.voice = voice;
-    utterance.lang = voice?.lang ?? "es-PE";
-    utterance.pitch = VOICE_PITCH;
-    utterance.rate = VOICE_RATE;
-    utterance.onend = next;
-    utterance.onerror = onError;
-    speech.speak(utterance);
-  };
-  next();
+  if (!chunks.length) { onEnd(); return; }
+
+  void waitForVoices(speech).then((voices) => {
+    if (requestId !== activeSpeechId) return;
+    const voice = chooseSpanishVoice(voices);
+    let index = 0;
+
+    const next = () => {
+      if (requestId !== activeSpeechId) return;
+      const chunk = chunks[index++];
+      if (!chunk) {
+        currentUtterance = null;
+        onEnd();
+        return;
+      }
+
+      const utterance = new SpeechSynthesisUtterance(chunk);
+      currentUtterance = utterance;
+      if (voice) utterance.voice = voice;
+      utterance.lang = voice?.lang ?? "es-PE";
+      utterance.pitch = VOICE_PITCH;
+      utterance.rate = VOICE_RATE;
+      utterance.onend = () => {
+        if (requestId !== activeSpeechId || currentUtterance !== utterance) return;
+        next();
+      };
+      utterance.onerror = () => {
+        if (requestId !== activeSpeechId || currentUtterance !== utterance) return;
+        currentUtterance = null;
+        onError();
+      };
+
+      speech.resume();
+      speech.speak(utterance);
+      // Calling resume after enqueue also works around Chrome's paused-queue bug.
+      speech.resume();
+    };
+
+    next();
+  }).catch(() => {
+    if (requestId === activeSpeechId) onError();
+  });
+}
+
+/** Cancel speech owned by the current call and invalidate any pending voice lookup. */
+export function cancelSpanishSpeech() {
+  activeSpeechId += 1;
+  currentUtterance = null;
+  if (typeof window !== "undefined" && window.speechSynthesis) {
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.resume();
+  }
 }
