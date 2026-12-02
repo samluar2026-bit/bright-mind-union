@@ -618,6 +618,9 @@ function MessageRow({ msg, canRegenerate, canEdit, onRegenerate, onEdit }: { msg
       .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
       .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
       .replace(/[#*_~>`|]/g, " ")
+      // Emojis stay visible in the chat but are omitted from browser speech.
+      .replace(/[\p{Extended_Pictographic}\uFE0F\u200D\u{1F1E6}-\u{1F1FF}]/gu, " ")
+      .replace(/[#*0-9]\uFE0F?\u20E3/gu, " ")
       .replace(/\s+/g, " ")
       .trim();
     if (!plainText) return;
