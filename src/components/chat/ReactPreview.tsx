@@ -15,6 +15,16 @@ function buildReactDocument(code: string) {
 body{overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 #bright-error{padding:20px;color:#b91c1c;font:14px/1.5 system-ui}
 </style>
+<script>
+window.__brightFail = function(message) {
+  var root = document.getElementById("root");
+  if (root) root.innerHTML = "";
+  var error = document.createElement("div");
+  error.id = "bright-error";
+  error.textContent = message;
+  if (root) root.appendChild(error);
+};
+</script>
 <script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js" onerror="window.__brightFail('No se pudo cargar React desde el CDN.')"></script>
 <script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js" onerror="window.__brightFail('No se pudo cargar ReactDOM desde el CDN.')"></script>
 <script src="https://unpkg.com/@babel/standalone@7.26.10/babel.min.js" onerror="window.__brightFail('No se pudo cargar el compilador JSX.')"></script>
@@ -43,10 +53,17 @@ try {
   if (!window.React || !window.ReactDOM || !window.Babel) throw new Error("No se pudieron cargar las dependencias React.");
   var transformed = Babel.transform(window.__BRIGHT_SOURCE__, { presets: ["env", "react"] }).code;
   var appScript = document.createElement("script");
-  appScript.textContent = transformed + "\nwindow.__BrightApp = typeof App === 'function' ? App : null;";
+  appScript.onerror = function() { window.__brightFail("El código React generado no se pudo ejecutar."); };
+  appScript.textContent = transformed + "\\nwindow.__BrightApp = typeof App === 'function' ? App : null;";
   document.body.appendChild(appScript);
   if (typeof window.__BrightApp !== "function") throw new Error("Falta function App().");
-  ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(window.__BrightApp));
+  class BrightErrorBoundary extends React.Component {
+    constructor(props) { super(props); this.state = { failed: false }; }
+    static getDerivedStateFromError() { return { failed: true }; }
+    componentDidCatch(error) { window.__brightFail(error && error.message ? error.message : "Error al dibujar la web React."); }
+    render() { return this.state.failed ? null : this.props.children; }
+  }
+  ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(BrightErrorBoundary, null, React.createElement(window.__BrightApp)));
 } catch (error) {
   window.__brightFail(error && error.message ? error.message : "No se pudo iniciar la vista previa.");
 }
