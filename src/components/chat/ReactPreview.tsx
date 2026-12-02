@@ -35,7 +35,7 @@ try {
   if (!window.React || !window.ReactDOM || !window.Babel) throw new Error("No se pudieron cargar las dependencias React.");
   var transformed = Babel.transform(window.__BRIGHT_SOURCE__, { presets: ["env", "react"] }).code;
   var appScript = document.createElement("script");
-  appScript.textContent = transformed + "\\nwindow.__BrightApp = typeof App === 'function' ? App : null;";
+  appScript.textContent = transformed + "\nwindow.__BrightApp = typeof App === 'function' ? App : null;";
   document.body.appendChild(appScript);
   if (typeof window.__BrightApp !== "function") throw new Error("Falta function App().");
   ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(window.__BrightApp));
