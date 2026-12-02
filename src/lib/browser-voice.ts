@@ -1,5 +1,5 @@
-export const VOICE_PITCH = 1.10;
-export const VOICE_RATE = 1.08;
+export const VOICE_PITCH = 1.0;
+export const VOICE_RATE = 0.82;
 const LOCALES = ["es-PE", "es-419", "es-US", "es-MX", "es-ES"];
 
 // Keep the active utterance strongly referenced while Chrome is speaking.
@@ -17,7 +17,7 @@ export function chooseSpanishVoice<T extends { lang: string; name: string }>(voi
 }
 
 export function spokenText(text: string) {
-  return text.replace(/```[\s\S]*?```/g, " ").replace(/!\[[^\]]*\]\([^)]*\)/g, " ").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/【[^】]*】/g, "").replace(/[*#_`>]/g, "").trim();
+  return text.replace(/```[\s\S]*?```/g, " ").replace(/!\[[^\]]*\]\([^)]*\)/g, " ").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/【[^】]*】/g, "").replace(/[*#_`>]/g, "").replace(/[\p{Extended_Pictographic}\uFE0F\u200D\u{1F1E6}-\u{1F1FF}]/gu, " ").replace(/[#*0-9]\uFE0F?\u20E3/gu, " ").replace(/\s{2,}/g, " ").trim();
 }
 
 function waitForVoices(speech: SpeechSynthesis): Promise<SpeechSynthesisVoice[]> {
@@ -75,6 +75,7 @@ export function speakSpanish(text: string, onEnd: () => void, onError: () => voi
       utterance.lang = voice?.lang ?? "es-PE";
       utterance.pitch = VOICE_PITCH;
       utterance.rate = VOICE_RATE;
+      utterance.volume = 1; // Maximum browser synthesis volume; device media volume remains user-controlled.
       utterance.onend = () => {
         if (requestId !== activeSpeechId || currentUtterance !== utterance) return;
         next();
