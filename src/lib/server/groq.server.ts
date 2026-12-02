@@ -18,7 +18,7 @@ export type EngineEvent =
   | { type: "model"; model: string }
   | { type: "delta"; text: string }
   | { type: "reasoning"; text: string }
-  | { type: "step"; id: string; kind: "search" | "read" | "digest"; label: string; state: "run" | "ok" | "fail" }
+  | { type: "step"; id: string; kind: "search" | "read" | "digest" | "video"; label: string; state: "run" | "ok" | "fail" }
   | { type: "sources"; sources: { title: string; url: string }[] }
   | { type: "done"; model: string; usage: { in: number; out: number } }
   | { type: "paused"; retryIn: number; partialLength: number }
