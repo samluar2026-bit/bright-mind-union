@@ -12,6 +12,7 @@ export type AiRequest = {
   temperature?: number;
   language?: string;
   webSearch?: boolean;
+  resumeReact?: boolean;
   tool?: { slug: string; values: Record<string, string>; documentText?: string; images?: string[] };
 };
 
@@ -48,6 +49,7 @@ export async function streamAi(req: AiRequest, h: AiHandlers, signal: AbortSigna
   let model: string | undefined;
   let sources: Source[] = [];
   let attempt = 0;
+  let resumeReact = false;
   h.onStatus?.("connecting");
 
   while (!signal.aborted) {
@@ -60,7 +62,7 @@ export async function streamAi(req: AiRequest, h: AiHandlers, signal: AbortSigna
       res = await fetch("/api/ai", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ ...req, resumePartial: text || undefined }),
+        body: JSON.stringify({ ...req, resumePartial: text || undefined, resumeReact }),
         signal,
       });
     } catch (e) {
@@ -124,6 +126,7 @@ export async function streamAi(req: AiRequest, h: AiHandlers, signal: AbortSigna
               h.onStatus?.("generating", { model: ev["model"] });
               break;
             case "step":
+              if (ev["kind"] === "create_web") resumeReact = true;
               h.onStep?.({ id: String(ev["id"]), kind: ev["kind"], label: String(ev["label"] ?? ""), state: ev["state"] });
               break;
             case "sources":
