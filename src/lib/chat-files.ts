@@ -2,14 +2,21 @@ import { supabase } from "@/integrations/supabase/client";
 
 export type ImageAtt = { kind: "image"; name: string; path?: string; dataUrl?: string };
 export type DocAtt = { kind: "doc"; name: string; size: number; text: string; truncated: boolean };
-export type Attachment = ImageAtt | DocAtt;
+export type VideoAtt = {
+  kind: "video";
+  name: string;
+  size: number;
+  duration: number;
+  frames: { timestamp: number; image: ImageAtt }[];
+};
+export type Attachment = ImageAtt | DocAtt | VideoAtt;
 
 /** Safety cap only: the server reads big files in parts, so this is far above any provider limit. */
 export const MAX_DOC_CHARS = 2_000_000;
 const MAX_IMAGE_SIDE = 1600;
 const TEXT_EXT = /\.(txt|md|markdown|csv|tsv|json|xml|yml|yaml|html?|css|js|jsx|ts|tsx|py|java|c|cpp|cs|go|rs|php|rb|sql|sh|log|ini|toml|svg)$/i;
 
-export const ACCEPT = "image/png,image/jpeg,image/webp,image/gif,.pdf,.txt,.md,.csv,.tsv,.json,.xml,.yml,.yaml,.html,.htm,.css,.js,.jsx,.ts,.tsx,.py,.java,.c,.cpp,.cs,.go,.rs,.php,.rb,.sql,.sh,.log,.ini,.toml,.svg";
+export const ACCEPT = "video/mp4,.mp4,image/png,image/jpeg,image/webp,image/gif,.pdf,.txt,.md,.csv,.tsv,.json,.xml,.yml,.yaml,.html,.htm,.css,.js,.jsx,.ts,.tsx,.py,.java,.c,.cpp,.cs,.go,.rs,.php,.rb,.sql,.sh,.log,.ini,.toml,.svg";
 
 const readAsDataUrl = (b: Blob) =>
   new Promise<string>((resolve, reject) => {
@@ -54,6 +61,71 @@ async function pdfToText(file: File) {
   return out.trim();
 }
 
+/** Reads a local MP4 without uploading the original: extracts three representative frames in the browser. */
+export async function videoToAttachment(file: File): Promise<VideoAtt> {
+  const maxVideoBytes = 899 * 1024 * 1024;
+  if (file.size > maxVideoBytes) throw new Error(`"${file.name}" supera el límite de 899 MB.`);
+  if (!/\.mp4$/i.test(file.name) && file.type !== "video/mp4") throw new Error("Solo se admiten vídeos MP4.");
+  const url = URL.createObjectURL(file);
+  const video = document.createElement("video");
+  video.preload = "metadata";
+  video.muted = true;
+  video.playsInline = true;
+  try {
+    const metadata = new Promise<void>((resolve, reject) => {
+      video.addEventListener("loadedmetadata", () => resolve(), { once: true });
+      video.addEventListener("error", () => reject(new Error("No se pudo abrir el MP4. Comprueba que el vídeo use un códec compatible.")), { once: true });
+    });
+    video.src = url;
+    video.load();
+    await metadata;
+    const duration = video.duration;
+    if (!Number.isFinite(duration) || duration <= 0 || !video.videoWidth || !video.videoHeight) {
+      throw new Error("El MP4 no contiene una pista de vídeo legible.");
+    }
+    const rawTimes = duration <= 3
+      ? [Math.min(0.1, duration * 0.2), duration * 0.5, Math.max(0.05, duration - 0.1)]
+      : [duration * 0.1, duration * 0.5, duration * 0.9];
+    const timestamps = [...new Set(rawTimes.map((t) => Math.max(0.01, Math.min(duration - 0.01, t))))];
+    const frames: { timestamp: number; image: ImageAtt }[] = [];
+    for (const timestamp of timestamps) {
+      await new Promise<void>((resolve, reject) => {
+        const onSeeked = () => { cleanup(); resolve(); };
+        const onError = () => { cleanup(); reject(new Error("No se pudo leer uno de los fotogramas del MP4.")); };
+        const cleanup = () => {
+          video.removeEventListener("seeked", onSeeked);
+          video.removeEventListener("error", onError);
+        };
+        video.addEventListener("seeked", onSeeked, { once: true });
+        video.addEventListener("error", onError, { once: true });
+        video.currentTime = timestamp;
+      });
+      const scale = Math.min(1, 1024 / Math.max(video.videoWidth, video.videoHeight));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+      canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("No se pudo preparar la vista previa del vídeo.");
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      frames.push({
+        timestamp,
+        image: { kind: "image", name: `${file.name} · ${formatVideoTime(timestamp)}`, dataUrl: canvas.toDataURL("image/jpeg", 0.78) },
+      });
+    }
+    return { kind: "video", name: file.name, size: file.size, duration, frames };
+  } finally {
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+    URL.revokeObjectURL(url);
+  }
+}
+
+function formatVideoTime(seconds: number) {
+  const total = Math.floor(seconds);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
+
 export async function fileToAttachment(file: File, maxMb: number): Promise<Attachment> {
   if (file.size > maxMb * 1024 * 1024) throw new Error(`"${file.name}" supera el máximo de ${maxMb} MB de tu plan.`);
   if (/^image\/(png|jpe?g|webp|gif)$/.test(file.type)) {
@@ -91,7 +163,11 @@ export async function imageDataUrl(att: ImageAtt): Promise<string | null> {
 }
 
 /** What gets stored in the database (no heavy data URLs). */
-export const storable = (atts: Attachment[]) => atts.map((a) => (a.kind === "image" ? { kind: a.kind, name: a.name, path: a.path } : a));
+export const storable = (atts: Attachment[]) => atts.map((a) => {
+  if (a.kind === "image") return { kind: a.kind, name: a.name, path: a.path };
+  if (a.kind === "video") return { ...a, frames: a.frames.map(({ timestamp, image }) => ({ timestamp, image: { kind: "image", name: image.name, path: image.path } })) };
+  return a;
+});
 
 /** Attached documents in the shape the AI endpoint expects. Older messages send a shorter excerpt. */
 export function docsFor(atts: Attachment[], full: boolean) {
