@@ -318,6 +318,9 @@ export const Route = createFileRoute("/api/ai")({
                 emit({ type: "status", state: "generating" });
               }
               if (!result) return;
+              if (videoAnalysisSelected && result.error !== "paused" && result.error !== "aborted") {
+                emit({ type: "step", id: "video-analysis", kind: "video", label: "Análisis de vídeo con Qwen Vision", state: result.ok ? "ok" : "fail" });
+              }
               if (creatingImage) {
                 const created = result.ok && /```bright-image\s+<svg[\s\S]*<\/svg>\s*```/.test(result.text);
                 emit({ type: "step", id: "visual-tool", kind: "image_create", label: created ? "Ilustración lista para dibujar" : "No se creó la ilustración", state: created ? "ok" : "fail" });
