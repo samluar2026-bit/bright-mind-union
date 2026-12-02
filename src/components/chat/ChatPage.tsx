@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
-  ArrowUp, Check, Copy, FileText, Globe, Loader2, MessageSquarePlus, MoreHorizontal, PanelLeft, Paperclip, Pencil, Pin, PinOff, Video, Volume2, Pause, Play, Square,
+  ArrowUp, Check, Copy, FileText, Globe, Loader2, MessageSquarePlus, MoreHorizontal, PanelLeft, Paperclip, Pencil, Pin, PinOff, Video, Volume2, Pause, Play,
   RefreshCw, Search, SlidersHorizontal, Sparkles, Square, Trash2, X, ExternalLink, AlertTriangle, Phone,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
