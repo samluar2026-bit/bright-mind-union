@@ -116,12 +116,13 @@ export async function runEngine(opts: {
   waitBudgetMs?: number;
   maxTokens?: number;
   effort?: "low" | "medium";
+  allowGeminiFallback?: boolean;
 }): Promise<{ ok: boolean; model?: string; usage?: { in: number; out: number }; text: string; error?: string; limit?: number; requested?: number }> {
   const { apiKey, messages, temperature, search, signal, emit } = opts;
   let partial = opts.partial ?? "";
   const ids = await availableIds(apiKey);
   const geminiKey = process.env["GEMINI_API_KEY"];
-  let chain = [...opts.chain, ...(geminiKey ? GEMINI_BACKUP : [])].filter((m, i, a) => a.indexOf(m) === i);
+  let chain = [...opts.chain, ...(opts.allowGeminiFallback !== false && geminiKey ? GEMINI_BACKUP : [])].filter((m, i, a) => a.indexOf(m) === i);
   if (ids) {
     const filtered = chain.filter((m) => ids.has(m) || isGemini(m));
     if (filtered.length) chain = filtered;
