@@ -30,7 +30,7 @@ export function commonsImages(payload: unknown, count: number): WebImage[] {
     const licenseField = info.extmetadata?.["LicenseShortName"];
     const license = licenseField && typeof licenseField === "object" && "value" in licenseField && typeof licenseField.value === "string" ? licenseField.value : "Ver licencia en la fuente";
     const imageUrl = info.thumburl?.startsWith("https://upload.wikimedia.org/") ? info.thumburl : info.url;
-    return [{ id: `web-${seen.size}`, title: page.title.replace(/^File:/, ""), url: info.descriptionurl, imageUrl, license: license.replace(/<[^>]*>/g, "") }];
+    return [{ id: `web-${seen.size}`, title: page.title.replace(/^File:/, ""), url: info.descriptionurl, imageUrl, originalImageUrl: info.url, license: license.replace(/<[^>]*>/g, "") }];
   }).slice(0, Math.max(1, Math.min(MAX_WEB_IMAGES, count)));
 }
 
