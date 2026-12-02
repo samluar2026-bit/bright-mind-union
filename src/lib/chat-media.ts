@@ -1,5 +1,5 @@
 export const MAX_WEB_IMAGES = 80;
-export type WebImage = { id: string; title: string; url: string; imageUrl: string; license: string };
+export type WebImage = { id: string; title: string; url: string; imageUrl: string; originalImageUrl: string; license: string };
 
 export function limitMarkdownImages(text: string) {
   let count = 0;
