@@ -44,8 +44,7 @@ function StepLine({ step }: { step: Step }) {
 export function ReasoningPanel({ reasoning, steps, thinking, thoughtMs }: Props) {
   const [open, setOpen] = useState(false);
   const secs = thoughtMs ? Math.max(1, Math.round(thoughtMs / 1000)) : null;
-  const viewingVideo = steps.some((step) => step.kind === "video" && step.state === "run");
-  const label = viewingVideo ? "Viendo vídeo…" : thinking ? "Pensando…" : secs ? `Pensó durante ${secs} s` : "Razonamiento";
+  const label = thinking ? "Pensando…" : secs ? `Pensó durante ${secs} s` : "Razonamiento";
   const parts = interleave(reasoning, steps);
 
   return (
@@ -57,7 +56,7 @@ export function ReasoningPanel({ reasoning, steps, thinking, thoughtMs }: Props)
         aria-expanded={open}
         className="glass inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm text-muted-foreground transition hover:border-primary/50 hover:text-foreground"
       >
-        <>{viewingVideo ? <Video className={cn("h-4 w-4 text-neon", thinking && "animate-pulse")} /> : <Brain className={cn("h-4 w-4 text-neon", thinking && "animate-pulse")} />}</>
+        <Brain className={cn("h-4 w-4 text-neon", thinking && "animate-pulse")} />
         <span className={cn(thinking && "shimmer-text")}>{label}</span>
         <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")} />
       </Button>
