@@ -588,30 +588,32 @@ function MessageRow({ msg, canRegenerate, canEdit, onRegenerate, onEdit }: { msg
   const [draft, setDraft] = useState(msg.content);
   const [preview, setPreview] = useState<ImageAtt | null>(null);
   const [speechState, setSpeechState] = useState<"idle" | "speaking" | "paused">("idle");
-  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioUrlRef = useRef<string | null>(null);
 
   useEffect(() => () => {
-    if (utteranceRef.current) {
-      window.speechSynthesis?.cancel();
-      utteranceRef.current = null;
-    }
+    audioRef.current?.pause();
+    audioRef.current = null;
+    if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
+    audioUrlRef.current = null;
   }, []);
 
-  const speak = () => {
-    if (!("speechSynthesis" in window)) {
-      toast.error("Tu navegador no admite lectura de voz.");
-      return;
-    }
-    if (speechState === "speaking") {
-      window.speechSynthesis.pause();
+  const speak = async () => {
+    if (speechState === "speaking" && audioRef.current) {
+      audioRef.current.pause();
       setSpeechState("paused");
       return;
     }
-    if (speechState === "paused") {
-      window.speechSynthesis.resume();
-      setSpeechState("speaking");
+    if (speechState === "paused" && audioRef.current) {
+      try {
+        await audioRef.current.play();
+        setSpeechState("speaking");
+      } catch {
+        toast.error("No se pudo reanudar el audio.");
+      }
       return;
     }
+
     const plainText = cleanCitations(msg.content)
       .replace(/\`{3}[\s\S]*?\`{3}/g, " ")
       .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
@@ -620,29 +622,51 @@ function MessageRow({ msg, canRegenerate, canEdit, onRegenerate, onEdit }: { msg
       .replace(/\s+/g, " ")
       .trim();
     if (!plainText) return;
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(plainText);
-    utterance.lang = navigator.language || "es-ES";
-    utterance.onend = () => {
-      if (utteranceRef.current === utterance) {
-        utteranceRef.current = null;
-        setSpeechState("idle");
-      }
-    };
-    utterance.onerror = () => {
-      if (utteranceRef.current === utterance) {
-        utteranceRef.current = null;
-        setSpeechState("idle");
-      }
-    };
-    utteranceRef.current = utterance;
+
     setSpeechState("speaking");
-    window.speechSynthesis.speak(utterance);
+    try {
+      const response = await fetch("/api/speech", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: plainText }),
+      });
+      if (!response.ok) {
+        const error = await response.json().catch(() => null) as { message?: string } | null;
+        throw new Error(error?.message || "No se pudo generar la voz.");
+      }
+      const blob = await response.blob();
+      if (!blob.size) throw new Error("Cartesia devolvió un audio vacío.");
+      if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
+      const url = URL.createObjectURL(blob);
+      audioUrlRef.current = url;
+      const audio = new Audio(url);
+      audioRef.current = audio;
+      audio.onended = () => {
+        if (audioRef.current === audio) {
+          audioRef.current = null;
+          setSpeechState("idle");
+        }
+      };
+      audio.onerror = () => {
+        if (audioRef.current === audio) {
+          audioRef.current = null;
+          setSpeechState("idle");
+          toast.error("No se pudo reproducir el audio generado.");
+        }
+      };
+      await audio.play();
+    } catch (error) {
+      audioRef.current = null;
+      setSpeechState("idle");
+      toast.error(error instanceof Error ? error.message : "No se pudo generar la voz.");
+    }
   };
 
   const stopSpeaking = () => {
-    window.speechSynthesis?.cancel();
-    utteranceRef.current = null;
+    audioRef.current?.pause();
+    audioRef.current = null;
+    if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
+    audioUrlRef.current = null;
     setSpeechState("idle");
   };
 
