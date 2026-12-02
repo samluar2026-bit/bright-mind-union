@@ -214,6 +214,8 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
       clearCapture();
       setState("idle");
     } else if (state === "idle") {
+      window.speechSynthesis?.cancel();
+      window.speechSynthesis?.resume();
       muted.current = false;
       void start();
     }
