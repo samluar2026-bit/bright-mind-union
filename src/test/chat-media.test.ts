@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { commonsImages } from "@/lib/server/chat-media.server";
 import { limitMarkdownImages, safeIllustration } from "@/lib/chat-media";
 
-const fixture = (count: number) => ({ query: { pages: Object.fromEntries(Array.from({ length: count }, (_, i) => [String(i), { title: `File:Dog ${i}.jpg`, index: i, imageinfo: [{ url: `https://upload.wikimedia.org/dog-${i}.jpg`, descriptionurl: `https://commons.wikimedia.org/wiki/File:Dog_${i}.jpg`, extmetadata: { LicenseShortName: { value: "CC BY-SA 4.0" } } }] }])) } });
+const fixture = (count: number) => ({ query: { pages: Object.fromEntries(Array.from({ length: count }, (_, i) => [String(i), { title: `File:Dog ${i}.jpg`, index: i, imageinfo: [{ url: `https://upload.wikimedia.org/dog-${i}.jpg`, thumburl: `https://upload.wikimedia.org/thumb/dog-${i}.jpg`, descriptionurl: `https://commons.wikimedia.org/wiki/File:Dog_${i}.jpg`, extmetadata: { LicenseShortName: { value: "CC BY-SA 4.0" } } }] }])) } });
 
 describe("web image rules", () => {
   it("never returns more than the user's maximum of 80 web images", () => {
@@ -16,7 +16,7 @@ describe("web image rules", () => {
   });
   it("preserves real sources and licensing, and returns no fabricated results", () => {
     expect(commonsImages({}, 80)).toEqual([]);
-    expect(commonsImages(fixture(1), 1)[0]).toEqual({ id: "web-1", title: "Dog 0.jpg", url: "https://commons.wikimedia.org/wiki/File:Dog_0.jpg", imageUrl: "https://upload.wikimedia.org/dog-0.jpg", license: "CC BY-SA 4.0" });
+    expect(commonsImages(fixture(1), 1)[0]).toEqual({ id: "web-1", title: "Dog 0.jpg", url: "https://commons.wikimedia.org/wiki/File:Dog_0.jpg", imageUrl: "https://upload.wikimedia.org/thumb/dog-0.jpg", originalImageUrl: "https://upload.wikimedia.org/dog-0.jpg", license: "CC BY-SA 4.0" });
   });
   it("accepts numeric Wikimedia metadata without losing real photographs", () => {
     const data = fixture(1);
