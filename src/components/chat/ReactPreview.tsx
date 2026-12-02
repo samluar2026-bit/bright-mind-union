@@ -15,13 +15,21 @@ function buildReactDocument(code: string) {
 body{overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 #bright-error{padding:20px;color:#b91c1c;font:14px/1.5 system-ui}
 </style>
-<script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
-<script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
-<script src="https://unpkg.com/@babel/standalone@7.26.10/babel.min.js"></script>
+<script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js" onerror="window.__brightFail('No se pudo cargar React desde el CDN.')"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js" onerror="window.__brightFail('No se pudo cargar ReactDOM desde el CDN.')"></script>
+<script src="https://unpkg.com/@babel/standalone@7.26.10/babel.min.js" onerror="window.__brightFail('No se pudo cargar el compilador JSX.')"></script>
 </head>
 <body>
-<div id="root"></div>
+<div id="root"><div style="padding:20px;color:#64748b;font:14px system-ui">Cargando vista previa…</div></div>
 <script>
+window.__brightFail = function(message) {
+  var root = document.getElementById("root");
+  if (root) root.innerHTML = "";
+  var error = document.createElement("div");
+  error.id = "bright-error";
+  error.textContent = message;
+  if (root) root.appendChild(error);
+};
 window.__BRIGHT_SOURCE__ = ${safeCode};
 window.addEventListener("error", function(event) {
   var root = document.getElementById("root");
@@ -40,8 +48,7 @@ try {
   if (typeof window.__BrightApp !== "function") throw new Error("Falta function App().");
   ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(window.__BrightApp));
 } catch (error) {
-  document.getElementById("root").innerHTML = '<div id="bright-error"></div>';
-  document.getElementById("bright-error").textContent = error && error.message ? error.message : "No se pudo iniciar la vista previa.";
+  window.__brightFail(error && error.message ? error.message : "No se pudo iniciar la vista previa.");
 }
 </script>
 </body>
