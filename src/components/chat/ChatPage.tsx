@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
-  ArrowUp, Check, Copy, FileText, Globe, Loader2, MessageSquarePlus, MoreHorizontal, PanelLeft, Paperclip, Pencil, Pin, PinOff, Video,
+  ArrowUp, Check, Copy, FileText, Globe, Loader2, MessageSquarePlus, MoreHorizontal, PanelLeft, Paperclip, Pencil, Pin, PinOff, Video, Volume2, Pause, Play, Square,
   RefreshCw, Search, SlidersHorizontal, Sparkles, Square, Trash2, X, ExternalLink, AlertTriangle, Phone,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -587,6 +587,64 @@ function MessageRow({ msg, canRegenerate, canEdit, onRegenerate, onEdit }: { msg
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(msg.content);
   const [preview, setPreview] = useState<ImageAtt | null>(null);
+  const [speechState, setSpeechState] = useState<"idle" | "speaking" | "paused">("idle");
+  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+
+  useEffect(() => () => {
+    if (utteranceRef.current) {
+      window.speechSynthesis?.cancel();
+      utteranceRef.current = null;
+    }
+  }, []);
+
+  const speak = () => {
+    if (!("speechSynthesis" in window)) {
+      toast.error("Tu navegador no admite lectura de voz.");
+      return;
+    }
+    if (speechState === "speaking") {
+      window.speechSynthesis.pause();
+      setSpeechState("paused");
+      return;
+    }
+    if (speechState === "paused") {
+      window.speechSynthesis.resume();
+      setSpeechState("speaking");
+      return;
+    }
+    const plainText = cleanCitations(msg.content)
+      .replace(/\`{3}[\s\S]*?\`{3}/g, " ")
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+      .replace(/[#*_~>\`|]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!plainText) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(plainText);
+    utterance.lang = navigator.language || "es-ES";
+    utterance.onend = () => {
+      if (utteranceRef.current === utterance) {
+        utteranceRef.current = null;
+        setSpeechState("idle");
+      }
+    };
+    utterance.onerror = () => {
+      if (utteranceRef.current === utterance) {
+        utteranceRef.current = null;
+        setSpeechState("idle");
+      }
+    };
+    utteranceRef.current = utterance;
+    setSpeechState("speaking");
+    window.speechSynthesis.speak(utterance);
+  };
+
+  const stopSpeaking = () => {
+    window.speechSynthesis?.cancel();
+    utteranceRef.current = null;
+    setSpeechState("idle");
+  };
 
   const copy = () => {
     navigator.clipboard.writeText(cleanCitations(msg.content));
@@ -676,6 +734,10 @@ function MessageRow({ msg, canRegenerate, canEdit, onRegenerate, onEdit }: { msg
         )}
         {!msg.pending && msg.content && (
           <div className="mt-1.5 flex items-center gap-0.5">
+            <IconBtn label={speechState === "speaking" ? "Pausar lectura" : speechState === "paused" ? "Continuar lectura" : "Leer respuesta en voz alta"} onClick={speak}>
+              {speechState === "speaking" ? <Pause /> : speechState === "paused" ? <Play /> : <Volume2 />}
+            </IconBtn>
+            {speechState !== "idle" && <IconBtn label="Detener lectura" onClick={stopSpeaking}><Square /></IconBtn>}
             <IconBtn label={copied ? "Copiado" : "Copiar respuesta"} onClick={copy}>{copied ? <Check /> : <Copy />}</IconBtn>
             {canRegenerate && <IconBtn label="Regenerar respuesta" onClick={onRegenerate}><RefreshCw /></IconBtn>}
             <span className="ml-2 font-mono text-[11px] text-muted-foreground">{BRAND_MODEL}</span>
