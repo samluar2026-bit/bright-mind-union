@@ -340,13 +340,13 @@ export const Route = createFileRoute("/api/ai")({
               }
               if (creatingReact) {
                 const sourceText = result.text || reactBufferedText;
-                const match = sourceText.match(/\`\`\`bright-react\\s*([\\s\\S]*?)\`\`\`/i);
+                const match = sourceText.match(/```bright-react\s*([\s\S]*?)```/i);
                 const reactCode = match?.[1]?.trim() ?? "";
-                const hasApp = /(?:function\\s+App\\s*\\(|(?:const|let|var)\\s+App\\s*=)/.test(reactCode);
+                const hasApp = /(?:function\s+App\s*\(|(?:const|let|var)\s+App\s*=)/.test(reactCode);
                 const created = result.ok && reactCode.length > 40 && hasApp;
                 emit({ type: "step", id: "react-web", kind: "create_web", label: created ? "Web React lista" : "No se pudo completar la web React", state: created ? "ok" : "fail" });
                 if (created) {
-                  emit({ type: "delta", text: "Ya está lista tu web interactiva. Aquí puedes verla y probarla:\\n\\n\`\`\`bright-react\\n" + reactCode + "\\n\`\`\`" });
+                  emit({ type: "delta", text: "Ya está lista tu web interactiva. Aquí puedes verla y probarla:\n\n```bright-react\n" + reactCode + "\n```" });
                 } else if (result.ok) {
                   result = { ...result, ok: false, error: "react_invalid:La IA no entregó un componente React válido. No se mostró una vista previa vacía." };
                 }
