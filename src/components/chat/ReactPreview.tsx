@@ -131,7 +131,7 @@ export function ReactPreview({ code }: { code: string }) {
       {opened && createPortal(
         <div className="fixed inset-0 z-[120] flex flex-col overscroll-contain bg-background" role="dialog" aria-modal="true" aria-label="Web interactiva">
           <header className="flex h-12 shrink-0 items-center justify-between border-b border-border px-3">
-            <span className="flex items-center gap-2 text-sm font-semibold"><Code2 className="h-4 w-4 text-neon" /> Web interactiva</span>
+            <span className="flex items-center gap-2 text-sm font-semibold"><Code2 className="h-4 w-4 text-neon" /> Vista previa</span>
             <button type="button" onClick={() => setOpened(false)} className="grid h-9 w-9 place-items-center rounded-lg hover:bg-accent" aria-label="Cerrar web interactiva">
               <X className="h-5 w-5" />
             </button>
