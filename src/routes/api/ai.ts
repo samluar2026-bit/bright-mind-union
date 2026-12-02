@@ -88,7 +88,8 @@ export const Route = createFileRoute("/api/ai")({
         // Images
         const maxBytes = Math.min(plan.max_file_mb, 4) * 1024 * 1024;
         const lastUser = [...body.messages].reverse().find((m) => m.role === "user");
-        const images = body.mode === "tool" ? (body.tool?.images ?? []) : (lastUser?.images ?? []);
+        let images = body.mode === "tool" ? (body.tool?.images ?? []) : (lastUser?.images ?? []);
+        const isVideoRequest = Boolean(lastUser?.content.includes("Vídeo adjunto") && images.length);
         for (const img of images) {
           if (!/^data:image\/(png|jpe?g|webp|gif);base64,/.test(img)) return jsonError(400, "bad_image", "Formato de imagen no admitido.");
           if (img.length * 0.75 > maxBytes) return jsonError(413, "image_too_large", `La imagen supera el máximo permitido (${Math.min(plan.max_file_mb, 4)} MB).`);
@@ -210,7 +211,28 @@ export const Route = createFileRoute("/api/ai")({
 
               let mediaUsage = { in: 0, out: 0 };
               let creatingImage = false;
-              if (body.mode === "chat" && !body.call && !body.resumePartial && !images.length) {
+              let videoAnalysisSelected = false;
+              if (body.mode === "chat" && !body.call && !body.resumePartial && isVideoRequest) {
+                const choice = await decideMedia({
+                  apiKey,
+                  chain: [requested ?? defaultModel, defaultModel, ...fallbacks],
+                  question: lastUser?.content ?? question,
+                  webSearch: body.webSearch,
+                  signal: request.signal,
+                  emit,
+                });
+                mediaUsage = choice.usage ?? mediaUsage;
+                if (choice.decision.action === "analyze_video") {
+                  videoAnalysisSelected = true;
+                  chain = ["qwen/qwen3.8-27b", ...vision.filter((m) => m !== "qwen/qwen3.8-27b")];
+                  if (choice.decision.explanation) emit({ type: "reasoning", text: choice.decision.explanation + "\\n" });
+                  emit({ type: "step", id: "video-analysis", kind: "video", label: "Analizando fotogramas con Qwen Vision", state: "run" });
+                } else {
+                  images = [];
+                  chain = [requested ?? defaultModel, defaultModel, ...fallbacks];
+                }
+              }
+              if (body.mode === "chat" && !body.call && !body.resumePartial && !images.length && !isVideoRequest) {
                 const { decideMedia, searchImages } = await import("@/lib/server/chat-media.server");
                 const choice = await decideMedia({ apiKey, chain, question: lastUser?.content ?? question, webSearch: body.webSearch, signal: request.signal, emit });
                 mediaUsage = choice.usage ?? mediaUsage;
