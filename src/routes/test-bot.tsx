@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Bot, CheckCircle2, Send, TerminalSquare } from "lucide-react";
+import { ArrowLeft, Bot, CheckCircle2, Copy, Send, Share2, TerminalSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -45,10 +45,45 @@ function TestBotPage() {
   const [activeModel, setActiveModel] = useState("");
   const [responseStatus, setResponseStatus] = useState("Preparando respuesta…");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [shareBusyId, setShareBusyId] = useState<number | null>(null);
+  const [shareUrls, setShareUrls] = useState<Record<number, string>>({});
+  const [publicShare, setPublicShare] = useState<{ loading: boolean; content: string; missing: boolean } | null>(null);
 
   useEffect(() => {
     setLinux(detectLinux());
+    const token = new URLSearchParams(window.location.search).get("share");
+    if (!token) return;
+    let active = true;
+    setPublicShare({ loading: true, content: "", missing: false });
+    fetch("https://ffftgelnpqvurqymckhf.supabase.co/functions/v1/test-bot", {
+      method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "get_share", token }),
+    }).then(async (response) => {
+      const result = await response.json().catch(() => ({})) as { content?: string };
+      if (!active) return;
+      setPublicShare(response.ok && typeof result.content === "string" ? { loading: false, content: result.content, missing: false } : { loading: false, content: "", missing: true });
+    }).catch(() => { if (active) setPublicShare({ loading: false, content: "", missing: true }); });
+    return () => { active = false; };
   }, []);
+
+  const shareMessage = async (message: ChatMessage) => {
+    if (!sessionId || !message.content.trim() || shareBusyId !== null) return;
+    setShareBusyId(message.id);
+    try {
+      const response = await fetch("https://ffftgelnpqvurqymckhf.supabase.co/functions/v1/test-bot", {
+        method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "create_share", session_id: sessionId, content: message.content }),
+      });
+      const result = await response.json().catch(() => ({})) as { token?: string; message?: string; code?: string };
+      if (!response.ok || !result.token) throw new Error(`${result.message || "No se pudo crear el enlace."} [${result.code || response.status}]`);
+      const url = `${window.location.origin}/test-bot?share=${encodeURIComponent(result.token)}`;
+      setShareUrls((current) => ({ ...current, [message.id]: url }));
+      try { await navigator.clipboard.writeText(url); } catch { /* URL remains visible for manual copy */ }
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "Error desconocido";
+      window.alert(`No se pudo compartir la respuesta: ${detail}`);
+    } finally { setShareBusyId(null); }
+  };
 
   const startTest = async (event: FormEvent) => {
     event.preventDefault();
@@ -149,6 +184,18 @@ function TestBotPage() {
     }
   };
 
+  if (publicShare) {
+    return (
+      <main className="mx-auto min-h-[calc(100dvh-3.5rem)] w-full max-w-3xl px-4 py-10">
+        <div className="glass rounded-3xl border border-border p-6 sm:p-8">
+          <div className="mb-5 flex items-center justify-between gap-3"><div className="flex items-center gap-2 font-semibold"><Bot className="h-5 w-5" /> TestPower</div><Button variant="outline" size="sm" onClick={() => void navigator.clipboard.writeText(window.location.href)}><Copy className="mr-2 h-4 w-4" /> Copiar enlace</Button></div>
+          {publicShare.loading ? <p className="py-10 text-center text-sm text-muted-foreground">Cargando respuesta…</p> : publicShare.missing ? <div className="py-10 text-center"><h1 className="text-lg font-semibold">Este enlace no está disponible</h1><p className="mt-2 text-sm text-muted-foreground">Puede haber caducado o haber sido revocado.</p></div> : <><p className="mb-4 text-xs text-muted-foreground">Respuesta compartida públicamente</p><p className="whitespace-pre-wrap break-words text-sm leading-7">{publicShare.content}</p></>}
+          <Button asChild variant="ghost" className="mt-6"><Link to="/test-bot"><ArrowLeft className="mr-2 h-4 w-4" /> Ir a TestPower</Link></Button>
+        </div>
+      </main>
+    );
+  }
+
   if (linux === null) {
     return <div className="grid min-h-[calc(100dvh-3.5rem)] place-items-center text-sm text-muted-foreground">Comprobando sistema…</div>;
   }
@@ -227,6 +274,7 @@ function TestBotPage() {
                   <div className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm ${message.role === "user" ? "bg-primary text-primary-foreground" : "border border-border bg-background/70"}`}>
                     {message.role === "assistant" && <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-neon"><Bot className="h-3.5 w-3.5" /> {botName.trim() || "TestPower"}</div>}
                     <p className="whitespace-pre-wrap">{message.content || (busy && message.role === "assistant" ? responseStatus : "")}</p>
+                    {message.role === "assistant" && message.content.trim() && <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border/60 pt-2"><Button type="button" variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => void shareMessage(message)} disabled={shareBusyId !== null}>{shareBusyId === message.id ? "Creando enlace…" : <><Share2 className="mr-1.5 h-3.5 w-3.5" /> Compartir</>}</Button>{shareUrls[message.id] && <><span className="max-w-48 truncate text-[11px] text-muted-foreground">{shareUrls[message.id]}</span><Button type="button" variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => void navigator.clipboard.writeText(shareUrls[message.id])}><Copy className="mr-1 h-3.5 w-3.5" /> Copiar</Button></>}</div>}
                   </div>
                 </div>
               ))}
