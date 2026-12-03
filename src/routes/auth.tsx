@@ -159,7 +159,7 @@ function AuthPage() {
                 <Button asChild type="button" variant="outline" className="h-11 w-full gap-2">
                   <Link to="/test-bot"><Bot className="h-4 w-4" /> Test Bot <span className="text-xs text-muted-foreground">· Linux</span></Link>
                 </Button>
-                <p className="mt-2 text-center text-xs text-muted-foreground">Entorno local de pruebas, sin iniciar sesión ni consumir créditos.</p>
+                <p className="mt-2 text-center text-xs text-muted-foreground">Acceso de prueba en Linux sin cuenta personal. Usa un saldo independiente de créditos de prueba.</p>
               </div>
             )}
             <p className="mt-5 text-center text-sm text-muted-foreground">
