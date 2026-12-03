@@ -29,6 +29,13 @@
       "when": 1796236200000,
       "tag": "0003_free_monthly_images",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796239800000,
+      "tag": "0004_test_bot_sessions",
+      "breakpoints": true
     }
   ]
 }
