@@ -49,14 +49,15 @@ function TestBotPage() {
     if (!linux || !acceptBot || !acceptLinux || !purpose.trim() || busy) return;
     setBusy(true);
     try {
-      const response = await fetch("/api/test-bot", {
+      const response = await fetch("https://ffftgelnpqvurqymckhf.supabase.co/functions/v1/test-bot", {
         method: "POST",
-        credentials: "same-origin",
+        credentials: "omit",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "start", acceptBot: true, acceptLinux: true, purpose: purpose.trim(), instructions }),
       });
-      const result = await response.json() as { ok?: boolean; credits?: number; message?: string };
-      if (!response.ok || !result.ok) throw new Error(result.message || "No se pudo iniciar Test Bot.");
+      const result = await response.json() as { ok?: boolean; credits?: number; sessionId?: string; message?: string };
+      if (!response.ok || !result.ok || !result.sessionId) throw new Error(result.message || "No se pudo iniciar Test Bot.");
+      sessionStorage.setItem("bright-test-bot-session", result.sessionId);
       setCredits(result.credits ?? 100000);
       setMessages([{ id: 1, role: "assistant", content: `Sesión de IA iniciada. Soy ${botName.trim() || "Test"}, conectado a los modelos de POWERFUL AI. Tienes 100.000 créditos internos de prueba. El consumo depende del modelo y de los tokens utilizados.` }]);
       setStarted(true);
@@ -81,21 +82,28 @@ function TestBotPage() {
       let response: Response;
       while (true) {
         try {
-          const attempt = await fetch("/api/test-bot", {
+          const attempt = await fetch("https://ffftgelnpqvurqymckhf.supabase.co/functions/v1/test-bot", {
             method: "POST",
-            credentials: "same-origin",
-            headers: { "Content-Type": "application/json" },
+            credentials: "omit",
+            headers: {
+              "Content-Type": "application/json",
+              "x-test-session": sessionStorage.getItem("bright-test-bot-session") || "",
+            },
             body: JSON.stringify({ action: "chat", messages: next.map(({ role, content }) => ({ role, content })) }),
           });
-          if (attempt.ok && attempt.body) {
+          if (!attempt.ok) {
+            const failure = await attempt.json().catch(() => ({})) as { message?: string };
+            throw new Error(failure.message || "El servicio de Test Bot no está disponible.");
+          }
+          if (attempt.body) {
             response = attempt;
             break;
           }
-        } catch {
-          // Keep the test session waiting while the service reconnects.
+        } catch (error) {
+          if (error instanceof Error && error.message !== "Failed to fetch" && error.message !== "NetworkError when attempting to fetch resource.") throw error;
+          setResponseStatus("Preparado para responder. Esperando disponibilidad…");
+          await new Promise((resolve) => setTimeout(resolve, 30000));
         }
-        setResponseStatus("Preparado para responder. Esperando disponibilidad…");
-        await new Promise((resolve) => setTimeout(resolve, 30000));
       }
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
@@ -123,8 +131,10 @@ function TestBotPage() {
           }
         }
       }
-    } catch {
-      setResponseStatus("Preparado para responder. Esperando disponibilidad…");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "No se pudo completar la solicitud.";
+      setMessages((current) => current.map((item) => item.id === assistantId ? { ...item, content: message } : item));
+      setResponseStatus("Revisa la configuración del servicio.");
     } finally {
       setBusy(false);
     }
