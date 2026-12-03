@@ -57,7 +57,7 @@ export const Route = createFileRoute("/api/shared-response")({
             if (error || !data) {
               const diagnostic = {
                 code: error?.code ?? "NO_ROW_RETURNED",
-                message: String(error?.message ?? "Supabase no devolvió el registro creado.").replace(/(Bearer\\s+)[^\\s]+/gi, "$1[redacted]").slice(0, 400),
+                message: String(error?.message ?? "Supabase no devolvió el registro creado.").slice(0, 400),
                 details: String(error?.details ?? "").slice(0, 400),
                 hint: String(error?.hint ?? "").slice(0, 300),
               };
