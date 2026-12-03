@@ -78,15 +78,24 @@ function TestBotPage() {
     const assistantId = Date.now() + 1;
     setMessages([...next, { id: assistantId, role: "assistant", content: "" }]);
     try {
-      const response = await fetch("/api/test-bot", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "chat", messages: next.map(({ role, content }) => ({ role, content })) }),
-      });
-      if (!response.ok || !response.body) {
-        setResponseStatus("Preparado para responder. Esperando a que la IA esté disponible…");
-        throw new Error("TEST_BOT_WAITING");
+      let response: Response;
+      while (true) {
+        try {
+          const attempt = await fetch("/api/test-bot", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "chat", messages: next.map(({ role, content }) => ({ role, content })) }),
+          });
+          if (attempt.ok && attempt.body) {
+            response = attempt;
+            break;
+          }
+        } catch {
+          // Keep the test session waiting while the service reconnects.
+        }
+        setResponseStatus("Preparado para responder. Esperando disponibilidad…");
+        await new Promise((resolve) => setTimeout(resolve, 30000));
       }
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
@@ -112,10 +121,8 @@ function TestBotPage() {
           }
         }
       }
-    } catch (error) {
-      if (!(error instanceof Error) || error.message !== "TEST_BOT_WAITING") {
-        setResponseStatus("Preparado para responder. Esperando disponibilidad…");
-      }
+    } catch {
+      setResponseStatus("Preparado para responder. Esperando disponibilidad…");
     } finally {
       setBusy(false);
     }
