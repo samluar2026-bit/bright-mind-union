@@ -590,6 +590,9 @@ function AttImage({ att, className }: { att: ImageAtt; className?: string }) {
 
 function MessageRow({ msg, canRegenerate, canEdit, onRegenerate, onEdit }: { msg: ChatMsg; canRegenerate: boolean; canEdit: boolean; onRegenerate: () => void; onEdit: (t: string) => void }) {
   const [copied, setCopied] = useState(false);
+  const [shareUrl, setShareUrl] = useState("");
+  const [shareToken, setShareToken] = useState("");
+  const [shareBusy, setShareBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(msg.content);
   const [preview, setPreview] = useState<ImageAtt | null>(null);
@@ -669,6 +672,49 @@ function MessageRow({ msg, canRegenerate, canEdit, onRegenerate, onEdit }: { msg
     window.speechSynthesis?.cancel();
     utteranceRef.current = null;
     setSpeechState("idle");
+  };
+
+  const createShareLink = async () => {
+    if (!msg.content.trim() || shareBusy) return;
+    setShareBusy(true);
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) throw new Error("Inicia sesión para compartir esta respuesta.");
+      const response = await fetch("/api/shared-response", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ action: "create", content: cleanCitations(msg.content).slice(0, 50000) }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.token) throw new Error(result.message || "No se pudo crear el enlace.");
+      setShareToken(result.token);
+      setShareUrl(`${window.location.origin}/share/${result.token}`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudo crear el enlace.");
+    } finally { setShareBusy(false); }
+  };
+
+  const revokeShareLink = async () => {
+    if (!shareToken) return;
+    setShareBusy(true);
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) throw new Error("Inicia sesión para revocar el enlace.");
+      const response = await fetch("/api/shared-response", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ action: "revoke", token: shareToken }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || "No se pudo revocar el enlace.");
+      setShareUrl("");
+      setShareToken("");
+      toast.success("Enlace revocado.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudo revocar el enlace.");
+    } finally { setShareBusy(false); }
   };
 
   const copy = () => {
@@ -763,6 +809,20 @@ function MessageRow({ msg, canRegenerate, canEdit, onRegenerate, onEdit }: { msg
             {msg.error.includes("plan") && <Link to="/plans" className="ml-auto shrink-0 font-semibold underline">Ver planes</Link>}
           </p>
         )}
+        <Dialog open={!!shareUrl} onOpenChange={(open) => { if (!open) { setShareUrl(""); setShareToken(""); } }}>
+          <DialogContent>
+            <DialogHeader><DialogTitle>Enlace público creado</DialogTitle></DialogHeader>
+            <p className="text-sm text-muted-foreground">Este enlace comparte únicamente esta respuesta. Caduca automáticamente en 30 días.</p>
+            <div className="flex gap-2">
+              <Input readOnly value={shareUrl} aria-label="Enlace público" />
+              <Button variant="outline" size="icon" onClick={async () => { await navigator.clipboard.writeText(shareUrl); toast.success("Enlace copiado."); }} aria-label="Copiar enlace"><Copy className="h-4 w-4" /></Button>
+            </div>
+            <DialogFooter>
+              <Button variant="destructive" disabled={shareBusy} onClick={revokeShareLink}>Revocar enlace</Button>
+              <Button variant="brand" onClick={() => setShareUrl("")}>Cerrar</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
         {msg.sources.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-1.5">
             {msg.sources.slice(0, 8).map((s) => (
@@ -780,6 +840,7 @@ function MessageRow({ msg, canRegenerate, canEdit, onRegenerate, onEdit }: { msg
             </IconBtn>
             {speechState !== "idle" && <IconBtn label="Detener lectura" onClick={stopSpeaking}><Square /></IconBtn>}
             <IconBtn label={copied ? "Copiado" : "Copiar respuesta"} onClick={copy}>{copied ? <Check /> : <Copy />}</IconBtn>
+            <IconBtn label="Compartir respuesta mediante enlace público" onClick={createShareLink}><Share2 /></IconBtn>
             {canRegenerate && <IconBtn label="Regenerar respuesta" onClick={onRegenerate}><RefreshCw /></IconBtn>}
             <span className="ml-2 font-mono text-[11px] text-muted-foreground">{BRAND_MODEL}</span>
           </div>
