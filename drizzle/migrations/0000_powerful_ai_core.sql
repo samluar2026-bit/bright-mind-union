@@ -442,7 +442,7 @@ GRANT EXECUTE ON FUNCTION public.admin_stats() TO authenticated;
 
 -- SEED: plans
 INSERT INTO public.plans (slug, name, tagline, rank, price_monthly, price_yearly, monthly_messages, daily_tool_runs, monthly_images, history_days, max_file_mb, priority, no_ads, allowed_models, features, badge, is_featured) VALUES
-('free','FREE','Acceso básico para empezar',0,0,0,100,15,0,7,2,0,false,
+('free','FREE','Acceso básico para empezar',0,0,0,100,15,15,7,2,0,false,
   ARRAY['openai/gpt-oss-20b','llama-3.1-8b-instant','qwen/qwen3.8-27b'],
   ARRAY['Chat con modelos básicos','Herramientas esenciales','Historial de 7 días','Archivos de hasta 2 MB'],'Gratis',false),
 ('starter','STARTER','Más mensajes y herramientas',1,5,48,500,40,5,30,5,1,false,
