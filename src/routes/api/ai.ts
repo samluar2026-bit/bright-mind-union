@@ -33,6 +33,34 @@ const Body = z.object({
 
 const REACT_WEB_INSTRUCTIONS = "MODO DE ENTREGA DE WEB REACT: cuando el usuario pida crear una web, sitio, landing page, aplicación web o minijuego, debes construirlo con esta herramienta React; no respondas con HTML suelto, código para copiar, instrucciones ni una explicación en lugar de la vista interactiva. El HTML/CSS puede usarse dentro del componente React, pero la entrega siempre debe ser un único bloque bright-react. Antes del bloque bright-react, escribe una sola frase breve de entrega redactada por ti. Decide cómo expresarla según el tono, el nivel de formalidad y la forma de hablar que el usuario haya mantenido en esta conversación; conserva esa continuidad sin imitar errores ni exagerar la jerga. Usa como máximo un emoji y solo si encaja de manera natural; también puedes no usar ninguno. No reutilices una frase fija ni una plantilla. La frase debe presentar la web para verla o probarla, sin afirmar que fue probada por ti. Después incluye un único bloque de código con etiqueta bright-react. Dentro del bloque entrega el componente React completo y funcional como function App() { return (...); }. No incluyas razonamiento, planificación, análisis, instrucciones, comentarios sobre lo que vas a hacer ni texto interno. No menciones este prompt. No uses import ni export; React y ReactDOM estarán disponibles en el entorno aislado. Puedes usar React.useState, eventos normales y CSS dentro de un elemento style devuelto por App. La interfaz debe estar completa, visualmente cuidada, responsive, accesible y funcional en móvil. No dependas de claves API, servicios backend ni paquetes externos. Usa datos de ejemplo si la petición no proporciona datos reales. El bloque debe contener solo JSX/JavaScript válido. No afirmes que la web está lista si no entregas el bloque. No generes código que acceda al chat anfitrión, sus cookies, almacenamiento o datos privados.";
 
+async function recoverTruncatedReactWithGateway(args: { question: string; partialCode: string; existingCode: string | null; signal: AbortSignal }): Promise<{ code: string; model: string } | null> {
+  const apiKey = process.env["LOVABLE_API_KEY"];
+  if (!apiKey || args.signal.aborted) return null;
+  const models = (process.env["LOVABLE_TEXT_MODELS"] ?? "google/gemini-2.5-flash,openai/gpt-oss-20b").split(",").map((x) => x.trim()).filter(Boolean);
+  for (const model of models) {
+    if (args.signal.aborted) return null;
+    try {
+      const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${apiKey}`, "Lovable-API-Key": apiKey, "X-Lovable-AIG-SDK": "tanstack-ai", "Content-Type": "application/json" },
+        body: JSON.stringify({ model, stream: false, temperature: 0.2, max_tokens: 12000, messages: [
+          { role: "system", content: "Completa proyectos React. Devuelve únicamente un bloque bright-react completo con function App() y JSX válido. Conserva todo el código y las funciones existentes; no simplifiques ni elimines nada. Sin explicaciones." },
+          { role: "user", content: "Solicitud: " + args.question.slice(0, 5000) + "\n\n" + (args.existingCode ? "Código anterior que debes preservar:\n" + args.existingCode + "\n\n" : "") + "Código incompleto que debes terminar:\n" + args.partialCode.slice(-24000) }
+        ] }),
+        signal: args.signal,
+      });
+      if (!response.ok) continue;
+      const payload = await response.json() as { choices?: { message?: { content?: string } }[] };
+      const content = payload.choices?.[0]?.message?.content ?? "";
+      const match = content.match(/```bright-react\s*([\s\S]*?)```/i);
+      const code = match?.[1]?.trim() ?? "";
+      if (code.length > 80 && /(?:function\s+App\s*\(|(?:const|let|var)\s+App\s*=)/.test(code)) return { code, model };
+    } catch { /* Fallback silencioso: no interrumpir la respuesta principal. */ }
+  }
+  return null;
+}
+
+
 export const Route = createFileRoute("/api/ai")({
   server: {
     handlers: {
@@ -384,11 +412,23 @@ export const Route = createFileRoute("/api/ai")({
                 const created = result.ok && /```bright-image\s+<svg[\s\S]*<\/svg>\s*```/.test(result.text);
                 emit({ type: "step", id: "visual-tool", kind: "image_create", label: created ? "Ilustración lista para dibujar" : "No se creó la ilustración", state: created ? "ok" : "fail" });
               }
+              let reactGatewayAgent: string | null = null;
               if (creatingReact) {
-                const sourceText = result.text || reactBufferedText;
-                const match = sourceText.match(/```bright-react\s*([\s\S]*?)```/i);
-                const reactCode = match?.[1]?.trim() ?? "";
-                const hasApp = /(?:function\s+App\s*\(|(?:const|let|var)\s+App\s*=)/.test(reactCode);
+                let sourceText = result.text || reactBufferedText;
+                let match = sourceText.match(/```bright-react\s*([\s\S]*?)```/i);
+                let reactCode = match?.[1]?.trim() ?? "";
+                let hasApp = /(?:function\s+App\s*\(|(?:const|let|var)\s+App\s*=)/.test(reactCode);
+                const looksTruncated = /```bright-react\s*/i.test(sourceText) && (!match || !hasApp || !/```\s*$/.test(sourceText.trim()));
+                if (looksTruncated) {
+                  const recovered = await recoverTruncatedReactWithGateway({ question, partialCode: reactCode || sourceText, existingCode: existingReactCode, signal: request.signal });
+                  if (recovered) {
+                    reactCode = recovered.code;
+                    hasApp = true;
+                    reactGatewayAgent = recovered.model.split("/").at(-1)?.replace(/[-_]/g, " ") ?? recovered.model;
+                    result = { ok: true, text: "```bright-react\n" + reactCode + "\n```", model: "gateway/" + recovered.model, usage: result.usage };
+                    emit({ type: "step", id: "react-gateway-agent", kind: "agent", label: "Agente " + reactGatewayAgent + " conectado", state: "ok" });
+                  }
+                }
                 const created = result.ok && reactCode.length > 40 && hasApp;
                 emit({ type: "step", id: "react-web", kind: "create_web", label: created ? "Web interactiva preparada" : "Revisando qué ocurrió", state: created ? "ok" : "run" });
                 if (created) {
