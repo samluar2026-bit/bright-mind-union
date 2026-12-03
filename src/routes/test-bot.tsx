@@ -97,9 +97,8 @@ function TestBotPage() {
             credentials: "omit",
             headers: {
               "Content-Type": "application/json",
-              "x-test-session": sessionId || (() => { try { return sessionStorage.getItem("bright-test-bot-session") || ""; } catch { return ""; } })(),
             },
-            body: JSON.stringify({ action: "chat", messages: next.map(({ role, content }) => ({ role, content })) }),
+            body: JSON.stringify({ action: "chat", session_id: sessionId || (() => { try { return sessionStorage.getItem("bright-test-bot-session") || ""; } catch { return ""; } })(), messages: next.map(({ role, content }) => ({ role, content })) }),
           });
           if (!attempt.ok) {
             const failure = await attempt.json().catch(() => ({})) as { message?: string };
