@@ -218,7 +218,6 @@ function TestBotPage() {
               <div className="grid h-11 w-11 place-items-center rounded-xl bg-brand/15"><Bot className="h-6 w-6 text-neon" /></div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 font-semibold"><span>{botName.trim() || "TestPower"}</span><span className="rounded-md border border-emerald-500/30 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-500">TEST</span></div>
-                <p className="text-xs text-muted-foreground">{activeModel ? "Modelo automático: " + activeModel : "POWERFUL AI · Selección automática de modelo"}</p>
               </div>
               <div className="flex items-center gap-1 text-xs font-semibold tabular-nums text-emerald-500"><CheckCircle2 className="h-4 w-4" /> {credits.toLocaleString("es-PE")} créditos</div>
             </header>
