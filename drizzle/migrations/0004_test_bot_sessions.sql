@@ -44,9 +44,16 @@ BEGIN
     AND credits_remaining >= p_amount
   RETURNING credits_remaining INTO remaining;
 
+  IF remaining IS NULL THEN
+    UPDATE public.test_bot_sessions
+    SET credits_remaining = 0, last_seen_at = now()
+    WHERE session_id = p_session_id
+    RETURNING credits_remaining INTO remaining;
+  END IF;
+
   RETURN remaining;
 END;
-$$;
+$;
 
 REVOKE ALL ON FUNCTION public.consume_test_bot_credits(uuid, integer, integer, integer, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.consume_test_bot_credits(uuid, integer, integer, integer, text) TO service_role;
