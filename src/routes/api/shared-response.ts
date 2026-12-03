@@ -55,8 +55,18 @@ export const Route = createFileRoute("/api/shared-response")({
               .insert({ created_by: auth.userId, content: body.content })
               .select("token,expires_at").single();
             if (error || !data) {
-              console.error("Shared response create failed", error?.message);
-              return Response.json({ error: "create_failed", message: "No se pudo crear el enlace." }, { status: 503 });
+              const diagnostic = {
+                code: error?.code ?? "NO_ROW_RETURNED",
+                message: String(error?.message ?? "Supabase no devolvió el registro creado.").replace(/(Bearer\\s+)[^\\s]+/gi, "$1[redacted]").slice(0, 400),
+                details: String(error?.details ?? "").slice(0, 400),
+                hint: String(error?.hint ?? "").slice(0, 300),
+              };
+              console.error("Shared response create failed", diagnostic);
+              return Response.json({
+                error: "create_failed",
+                message: `No se pudo crear el enlace. [${diagnostic.code}] ${diagnostic.message}`,
+                diagnostic: { code: diagnostic.code },
+              }, { status: 503, headers: { "Cache-Control": "no-store" } });
             }
             return Response.json({ token: data.token, expiresAt: data.expires_at }, { headers: { "Cache-Control": "no-store" } });
           }
