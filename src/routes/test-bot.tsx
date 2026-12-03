@@ -98,7 +98,7 @@ function TestBotPage() {
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
         let index: number;
-        while ((index = buffer.indexOf("\\n")) >= 0) {
+        while ((index = buffer.indexOf("\n")) >= 0) {
           const line = buffer.slice(0, index).trim();
           buffer = buffer.slice(index + 1);
           if (!line) continue;
