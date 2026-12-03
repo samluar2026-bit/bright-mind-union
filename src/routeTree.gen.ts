@@ -262,8 +262,6 @@ export interface FileRoutesByFullPath {
   '/api/test-bot': typeof ApiTestBotRoute
   '/api/shared-response': typeof ApiSharedResponseRoute
   '/share/$token': typeof ShareTokenRoute
-  '/api/shared-response': typeof ApiSharedResponseRoute
-  '/share/$token': typeof ShareTokenRoute
   '/tools/$slug': typeof ToolsSlugRoute
   '/tools/': typeof ToolsIndexRoute
   '/admin/ads': typeof AuthenticatedAdminAdsRoute
@@ -299,6 +297,8 @@ export interface FileRoutesByTo {
   '/api/generate-image': typeof ApiGenerateImageRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/test-bot': typeof ApiTestBotRoute
+  '/api/shared-response': typeof ApiSharedResponseRoute
+  '/share/$token': typeof ShareTokenRoute
   '/tools/$slug': typeof ToolsSlugRoute
   '/tools': typeof ToolsIndexRoute
   '/admin/ads': typeof AuthenticatedAdminAdsRoute
@@ -337,6 +337,8 @@ export interface FileRoutesById {
   '/api/generate-image': typeof ApiGenerateImageRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/test-bot': typeof ApiTestBotRoute
+  '/api/shared-response': typeof ApiSharedResponseRoute
+  '/share/$token': typeof ShareTokenRoute
   '/tools/$slug': typeof ToolsSlugRoute
   '/tools/': typeof ToolsIndexRoute
   '/_authenticated/admin/ads': typeof AuthenticatedAdminAdsRoute
