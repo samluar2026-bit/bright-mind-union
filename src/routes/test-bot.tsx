@@ -193,7 +193,7 @@ function TestBotPage() {
               </div>
               <div className="flex items-center gap-1 text-xs font-semibold tabular-nums text-emerald-500"><CheckCircle2 className="h-4 w-4" /> {credits.toLocaleString("es-PE")} créditos</div>
               <select aria-label="Modelo de IA" value={model} onChange={(e) => setModel(e.target.value)} disabled={busy} className="h-9 max-w-full rounded-lg border border-border bg-background px-2 text-xs">
-                {models.map((item) => <option key={item} value={item}>{item === "auto" ? "Automático" : item}</option>)}
+                {models.map((item) => <option key={item} value={item}>{item === "auto" ? "Automático · tarifa según modelo" : `${item} · x${item.includes("120b") ? 4 : item.startsWith("qwen/") ? 2 : 1} créditos/token`}</option>)}
               </select>
             </header>
             <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
