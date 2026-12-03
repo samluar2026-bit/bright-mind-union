@@ -28,10 +28,39 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "method", message: "Método no permitido." }, 405);
   if (!PROJECT_URL || !SERVICE_KEY) return json({ error: "server_config", message: "Supabase no está configurado en el servidor." }, 503);
-  if (!isLinux(req)) return json({ error: "linux_only", message: "Test Bot solo está disponible en Linux." }, 403);
-
   let body: Record<string, unknown>;
   try { body = await req.json(); } catch { return json({ error: "invalid", message: "Solicitud no válida." }, 400); }
+
+  if (body.action !== "get_share" && !isLinux(req)) return json({ error: "linux_only", message: "Test Bot solo está disponible en Linux." }, 403);
+
+  if (body.action === "get_share") {
+    if (typeof body.token !== "string" || !/^[0-9a-f-]{36}$/i.test(body.token)) return json({ error: "share_token_invalid", message: "El enlace no es válido." }, 400);
+    const lookup = await rest(`test_bot_shared_responses?token=eq.${encodeURIComponent(body.token)}&revoked_at=is.null&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&select=content,expires_at&limit=1`);
+    if (!lookup.ok) { const detail = await lookup.text().catch(() => ""); console.error("TestPower share lookup failed", lookup.status, detail.slice(0, 300)); return json({ error: "share_lookup_failed", code: "SHARE_DB_LOOKUP", message: "No se pudo consultar el enlace compartido." }, 503); }
+    const found = (await lookup.json())[0];
+    if (!found) return json({ error: "share_unavailable", message: "Este enlace ya no está disponible." }, 404);
+    return json({ content: found.content, expiresAt: found.expires_at });
+  }
+
+  if (body.action === "create_share") {
+    if (typeof body.session_id !== "string" || !/^[0-9a-f-]{36}$/i.test(body.session_id) || typeof body.content !== "string" || !body.content.trim() || body.content.length > 50000) return json({ error: "share_invalid", message: "La respuesta o sesión no es válida." }, 400);
+    const sessionCheck = await rest(`test_bot_sessions?session_id=eq.${encodeURIComponent(body.session_id)}&select=session_id&limit=1`);
+    if (!sessionCheck.ok) { const detail = await sessionCheck.text().catch(() => ""); console.error("TestPower share session check failed", sessionCheck.status, detail.slice(0, 300)); return json({ error: "share_session_check", code: "SHARE_SESSION_CHECK", message: "No se pudo validar la sesión de TestPower." }, 503); }
+    if (!(await sessionCheck.json())[0]) return json({ error: "share_session_missing", code: "SHARE_SESSION_MISSING", message: "La sesión de TestPower ya no existe. Inicia una nueva sesión." }, 401);
+    const inserted = await rest("test_bot_shared_responses", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ session_id: body.session_id, content: body.content.trim() }) });
+    if (!inserted.ok) { const detail = await inserted.text().catch(() => ""); console.error("TestPower share insert failed", inserted.status, detail.slice(0, 500)); return json({ error: "share_create_failed", code: "SHARE_DB_INSERT", httpStatus: inserted.status, message: "La base de datos rechazó la creación del enlace." }, 503); }
+    const created = (await inserted.json())[0];
+    if (!created?.token) return json({ error: "share_create_empty", code: "SHARE_DB_EMPTY", message: "La base de datos no devolvió el token del enlace." }, 503);
+    return json({ token: created.token, expiresAt: created.expires_at });
+  }
+
+  if (body.action === "revoke_share") {
+    if (typeof body.session_id !== "string" || !/^[0-9a-f-]{36}$/i.test(body.session_id) || typeof body.token !== "string" || !/^[0-9a-f-]{36}$/i.test(body.token)) return json({ error: "share_revoke_invalid", message: "La solicitud de revocación no es válida." }, 400);
+    const revoked = await rest(`test_bot_shared_responses?token=eq.${encodeURIComponent(body.token)}&session_id=eq.${encodeURIComponent(body.session_id)}&revoked_at=is.null`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ revoked_at: new Date().toISOString() }) });
+    if (!revoked.ok) { const detail = await revoked.text().catch(() => ""); console.error("TestPower share revoke failed", revoked.status, detail.slice(0, 300)); return json({ error: "share_revoke_failed", code: "SHARE_DB_REVOKE", message: "No se pudo revocar el enlace." }, 503); }
+    if (!(await revoked.json()).length) return json({ error: "share_not_found", message: "No se encontró un enlace activo de esta sesión." }, 404);
+    return json({ ok: true });
+  }
 
   if (body.action === "start") {
     if (body.acceptBot !== true || body.acceptLinux !== true ||
