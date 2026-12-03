@@ -165,7 +165,7 @@ export const Route = createFileRoute("/api/ai")({
                     ? [body.tool.values["url"]]
                     : []
                   : extractUrls(lastUser?.content ?? "");
-              const sources: { title: string; url: string }[] = [];
+              const sources: { title: string; url: string; id?: string; imageUrl?: string; originalImageUrl?: string; license?: string; storagePath?: string }[] = [];
               const docs: { name: string; text: string }[] = [];
               for (const u of urls) {
                 if (!body.resumePartial) emit({ type: "status", state: "reading", detail: u });
