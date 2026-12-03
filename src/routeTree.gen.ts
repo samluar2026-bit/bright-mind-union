@@ -32,6 +32,8 @@ import { Route as AuthenticatedSubscriptionRouteImport } from './routes/_authent
 import { Route as ApiAiRouteImport } from './routes/api/ai'
 import { Route as ApiGenerateImageRouteImport } from './routes/api/generate-image'
 import { Route as ApiTranscribeRouteImport } from './routes/api/transcribe'
+import { Route as ApiSharedResponseRouteImport } from './routes/api/shared-response'
+import { Route as ShareTokenRouteImport } from './routes/share.$token'
 import { Route as ApiTestBotRouteImport } from './routes/api/test-bot'
 import { Route as ToolsIndexRouteImport } from './routes/tools.index'
 import { Route as ToolsSlugRouteImport } from './routes/tools.$slug'
@@ -166,6 +168,16 @@ const ApiTranscribeRoute = ApiTranscribeRouteImport.update({
   path: '/api/transcribe',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiSharedResponseRoute = ApiSharedResponseRouteImport.update({
+  id: '/api/shared-response',
+  path: '/api/shared-response',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ShareTokenRoute = ShareTokenRouteImport.update({
+  id: '/share/$token',
+  path: '/share/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ToolsIndexRoute = ToolsIndexRouteImport.update({
   id: '/tools/',
   path: '/tools/',
@@ -248,6 +260,10 @@ export interface FileRoutesByFullPath {
   '/api/generate-image': typeof ApiGenerateImageRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/test-bot': typeof ApiTestBotRoute
+  '/api/shared-response': typeof ApiSharedResponseRoute
+  '/share/$token': typeof ShareTokenRoute
+  '/api/shared-response': typeof ApiSharedResponseRoute
+  '/share/$token': typeof ShareTokenRoute
   '/tools/$slug': typeof ToolsSlugRoute
   '/tools/': typeof ToolsIndexRoute
   '/admin/ads': typeof AuthenticatedAdminAdsRoute
@@ -359,6 +375,8 @@ export interface FileRouteTypes {
     | '/api/generate-image'
     | '/api/transcribe'
     | '/api/test-bot'
+    | '/api/shared-response'
+    | '/share/$token'
     | '/tools/$slug'
     | '/tools/'
     | '/admin/ads'
@@ -429,6 +447,8 @@ export interface FileRouteTypes {
     | '/api/generate-image'
     | '/api/transcribe'
     | '/api/test-bot'
+    | '/api/shared-response'
+    | '/share/$token'
     | '/tools/$slug'
     | '/tools/'
     | '/_authenticated/admin/ads'
@@ -458,6 +478,8 @@ export interface RootRouteChildren {
   ApiGenerateImageRoute: typeof ApiGenerateImageRoute
   ApiTranscribeRoute: typeof ApiTranscribeRoute
   ApiTestBotRoute: typeof ApiTestBotRoute
+  ApiSharedResponseRoute: typeof ApiSharedResponseRoute
+  ShareTokenRoute: typeof ShareTokenRoute
   ToolsSlugRoute: typeof ToolsSlugRoute
   ToolsIndexRoute: typeof ToolsIndexRoute
 }
@@ -625,6 +647,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTestBotRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/shared-response': {
+      id: '/api/shared-response'
+      path: '/api/shared-response'
+      fullPath: '/api/shared-response'
+      preLoaderRoute: typeof ApiSharedResponseRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/share/$token': {
+      id: '/share/$token'
+      path: '/share/$token'
+      fullPath: '/share/$token'
+      preLoaderRoute: typeof ShareTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/transcribe': {
       id: '/api/transcribe'
       path: '/api/transcribe'
@@ -782,6 +818,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiGenerateImageRoute: ApiGenerateImageRoute,
   ApiTranscribeRoute: ApiTranscribeRoute,
   ApiTestBotRoute: ApiTestBotRoute,
+  ApiSharedResponseRoute: ApiSharedResponseRoute,
+  ShareTokenRoute: ShareTokenRoute,
   ToolsSlugRoute: ToolsSlugRoute,
   ToolsIndexRoute: ToolsIndexRoute,
 }
