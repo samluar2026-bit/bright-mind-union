@@ -11,3 +11,18 @@ export function generateImage(apiKey: string, prompt: string, stream = true, sig
     signal: signal ?? null,
   });
 }
+
+
+export async function editImage(apiKey: string, prompt: string, imageDataUrl: string, signal?: AbortSignal) {
+  return fetch(`${imageSettings.baseURL}/v1/images/edits`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: imageSettings.model,
+      images: [{ image_url: imageDataUrl }],
+      prompt,
+      output_format: "png",
+    }),
+    signal: signal ?? null,
+  });
+}
