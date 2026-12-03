@@ -214,6 +214,7 @@ export const Route = createFileRoute("/api/ai")({
 
               let mediaUsage = { in: 0, out: 0 };
               let creatingImage = false;
+              let editingImage = false;
               let creatingReact = body.resumeReact;
               let reactBufferedText = "";
               if (creatingReact) systemText += "\n" + REACT_WEB_INSTRUCTIONS;
@@ -240,8 +241,8 @@ export const Route = createFileRoute("/api/ai")({
                   chain = [requested ?? defaultModel, defaultModel, ...fallbacks];
                 }
               }
-              if (body.mode === "chat" && !body.call && !body.resumePartial && !images.length && !isVideoRequest) {
-                const choice = await decideMedia({ apiKey, chain, question: lastUser?.content ?? question, conversationContext: body.messages.slice(-10, -1).map((m) => `${m.role}: ${m.content.slice(0, 1200)}`).join("\n"), webSearch: body.webSearch, signal: request.signal, emit });
+              if (body.mode === "chat" && !body.call && !body.resumePartial && !isVideoRequest) {
+                const choice = await decideMedia({ apiKey, chain, question: lastUser?.content ?? question, conversationContext: body.messages.slice(-10, -1).map((m) => `${m.role}: ${m.content.slice(0, 1200)}`).join("\n"), webSearch: body.webSearch, hasAttachedImage: images.length > 0, signal: request.signal, emit });
                 mediaUsage = choice.usage ?? mediaUsage;
                 const decision = choice.decision;
                 if (decision.action === "create_react") {
@@ -252,8 +253,13 @@ export const Route = createFileRoute("/api/ai")({
                 } else if (decision.action !== "none") {
                   if (decision.explanation) emit({ type: "reasoning", text: decision.explanation + "\n" });
                   const creating = decision.action === "create_image";
-                  emit({ type: "step", id: "visual-tool", kind: creating ? "image_create" : "image_search", label: creating ? "Creando imagen con Bright" : "Buscando imágenes", state: "run" });
-                  if (creating) {
+                  editingImage = decision.action === "edit_image" && images.length > 0;
+                  const visualKind = creating || editingImage ? "image_create" : "image_search";
+                  const visualLabel = creating ? "Creando imagen con Bright" : editingImage ? "Editando la imagen adjunta" : "Buscando imágenes";
+                  emit({ type: "step", id: "visual-tool", kind: visualKind, label: visualLabel, state: "run" });
+                  if (editingImage) {
+                    systemText += "\n\nTAREA DE EDICIÓN DE IMAGEN: el usuario adjuntó una imagen y pidió modificarla. Una herramienta de edición real recibirá esa imagen después de tu respuesta. No digas que no puedes editar imágenes ni rechaces la tarea por ser una fotografía realista. Primero responde en español con una frase breve y natural que confirme qué cambio solicitado vas a aplicar. No generes SVG, no inventes una imagen alternativa y no afirmes que la edición ya terminó. La herramienta conservará el sujeto y los detalles originales tanto como sea posible y aplicará únicamente los cambios pedidos.";
+                  } else if (creating) {
                     creatingImage = true;
                     systemText += '\nHerramienta visual disponible: crea una ilustración SVG original y detallada de la petición. No es una foto realista. Inserta la imagen en un bloque de código con lenguaje bright-image, con un SVG completo xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" y cierre </svg>. El chat lo dibujará como PNG. Usa solo formas, paths, texto y degradados SVG estáticos. Sin scripts, style, foreignObject, imágenes externas ni enlaces. Máximo 18000 caracteres de SVG. No muestres código en otros bloques. Después de la imagen da una respuesta breve natural en español. Sigue tus reglas de seguridad; si no puedes crearla, explica por qué sin generar el bloque.';
                   } else {
@@ -399,6 +405,44 @@ export const Route = createFileRoute("/api/ai")({
                     ? "Ahora mismo el servicio de IA no está respondiendo correctamente. Tu solicitud no se ha perdido; inténtalo de nuevo dentro de un momento."
                     : "Hubo un problema temporal mientras preparaba la web. Inténtalo otra vez en un momento.";
                   result = { ...result, error: `react_generation:${friendly}` };
+                }
+              }
+              if (editingImage && result.ok && images[0]) {
+                const editStep = { type: "step", id: "visual-tool", kind: "image_create", label: "Aplicando los cambios a la imagen", state: "run" };
+                emit(editStep);
+                try {
+                  if (usage.images_month >= plan.monthly_images) {
+                    emit({ type: "delta", text: "\n\nNo pude aplicar la edición porque alcanzaste el límite mensual de imágenes de tu plan." });
+                    emit({ type: "step", id: "visual-tool", kind: "image_create", label: "Límite mensual alcanzado", state: "fail" });
+                  } else if (images[0].startsWith("data:image/gif")) {
+                    emit({ type: "delta", text: "\n\nNo pude editar este archivo GIF directamente. Convierte la imagen a PNG o JPG y vuelve a adjuntarla." });
+                    emit({ type: "step", id: "visual-tool", kind: "image_create", label: "Formato no compatible para edición", state: "fail" });
+                  } else {
+                    const { editImage, imageSettings } = await import("@/lib/server/image-gateway.server");
+                    const editPrompt = `Edit the supplied image according to this request: ${question.slice(0, 3000)}. Preserve the original main subject, identity, pose, composition, and all unrequested details. Add or change only what the user explicitly requested. Match the original image's lighting, perspective, color, texture, and photographic or illustrative style. If the source is a realistic photograph, keep the result photorealistic; do not convert it to SVG, cartoon, or illustration unless explicitly requested. Produce one coherent finished image.`;
+                    const edited = await editImage(apiKey, editPrompt, images[0], request.signal);
+                    if (!edited.ok) throw new Error(`HTTP ${edited.status}`);
+                    const payload = await edited.json() as { data?: { b64_json?: string }[]; error?: { message?: string } };
+                    const encoded = payload.data?.[0]?.b64_json;
+                    if (!encoded) throw new Error(payload.error?.message ?? "La herramienta no devolvió una imagen.");
+                    const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
+                    const storagePath = `${userId}/edited-${crypto.randomUUID()}.png`;
+                    const { error: uploadError } = await client.storage.from("attachments").upload(storagePath, bytes, { contentType: "image/png", upsert: false });
+                    if (uploadError) throw new Error("No se pudo guardar la imagen editada.");
+                    const imageId = `edited-${crypto.randomUUID()}`;
+                    sources.push({ id: imageId, title: "Imagen editada por Bright", url: `https://bright.image/${imageId}`, imageUrl: "", storagePath });
+                    emit({ type: "sources", sources });
+                    emit({ type: "delta", text: `\n\n![Imagen editada](https://bright.image/${imageId})` });
+                    emit({ type: "step", id: "visual-tool", kind: "image_create", label: "Imagen editada", state: "ok" });
+                    await recordUsage({ user_id: userId, kind: "image", provider: "lovable-ai", model: imageSettings.model, status: "ok" });
+                  }
+                } catch (editError) {
+                  if (request.signal.aborted) return;
+                  const detail = editError instanceof Error ? editError.message : "error desconocido";
+                  console.error("image edit error", detail);
+                  emit({ type: "delta", text: "\n\nLa respuesta está lista, pero no pude terminar la edición de la imagen en este intento. Puedes volver a intentarlo." });
+                  emit({ type: "step", id: "visual-tool", kind: "image_create", label: "No se pudo completar la edición", state: "fail" });
+                  await recordUsage({ user_id: userId, kind: "image", provider: "lovable-ai", model: "openai/gpt-image-2.5-sunburst", status: "error", error: detail.slice(0, 500) });
                 }
               }
               if (result.error === "too_large") result = { ...result, error: "too_large:No se pudo ajustar el contenido al límite del proveedor. Inténtalo otra vez en un momento." };
