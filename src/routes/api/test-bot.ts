@@ -77,7 +77,7 @@ export const Route = createFileRoute("/api/test-bot")({
               if (existingRows[0]) {
                 return Response.json(
                   { ok: true, credits: existingRows[0].credits_remaining, models: ["auto", "openai/gpt-oss-20b", "openai/gpt-oss-120b", "qwen/qwen3.8-27b"] },
-                  { headers: { "Set-Cookie": "test_bot_session=" + existingId + "; HttpOnly; Secure; SameSite=Strict; Path=/api/test-bot; Max-Age=86400", "Cache-Control": "no-store" } },
+                  { headers: { "Set-Cookie": "test_bot_session=" + existingId + "; HttpOnly; Secure; SameSite=Strict; Path=/api/test-bot; Max-Age=31536000", "Cache-Control": "no-store" } },
                 );
               }
             }
@@ -99,7 +99,7 @@ export const Route = createFileRoute("/api/test-bot")({
           }
           return Response.json(
             { ok: true, credits: 100000, models: ["auto", "openai/gpt-oss-20b", "openai/gpt-oss-120b", "qwen/qwen3.8-27b"] },
-            { headers: { "Set-Cookie": `test_bot_session=${sessionId}; HttpOnly; Secure; SameSite=Strict; Path=/api/test-bot; Max-Age=86400`, "Cache-Control": "no-store" } },
+            { headers: { "Set-Cookie": `test_bot_session=${sessionId}; HttpOnly; Secure; SameSite=Strict; Path=/api/test-bot; Max-Age=31536000`, "Cache-Control": "no-store" } },
           );
         }
 
