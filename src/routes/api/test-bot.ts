@@ -67,6 +67,19 @@ export const Route = createFileRoute("/api/test-bot")({
 
         const start = SessionStart.safeParse(raw);
         if (start.success) {
+          const existingId = cookieSession(request);
+          if (existingId) {
+            const existingResponse = await rest("test_bot_sessions?session_id=eq." + existingId + "&select=credits_remaining&limit=1");
+            if (existingResponse.ok) {
+              const existingRows = await existingResponse.json() as { credits_remaining: number }[];
+              if (existingRows[0]) {
+                return Response.json(
+                  { ok: true, credits: existingRows[0].credits_remaining, models: ["auto", "openai/gpt-oss-20b", "openai/gpt-oss-120b", "qwen/qwen3.8-27b"] },
+                  { headers: { "Set-Cookie": "test_bot_session=" + existingId + "; HttpOnly; Secure; SameSite=Strict; Path=/api/test-bot; Max-Age=86400", "Cache-Control": "no-store" } },
+                );
+              }
+            }
+          }
           const sessionId = crypto.randomUUID();
           const created = await rest("test_bot_sessions", {
             method: "POST",
