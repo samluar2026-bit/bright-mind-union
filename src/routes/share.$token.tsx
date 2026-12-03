@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
-import { supabase } from "@/integrations/supabase/client";
 import { Logo, LogoMark } from "@/components/brand/Logo";
 import { Markdown } from "@/components/common/Markdown";
 import { Button } from "@/components/ui/button";
@@ -17,12 +16,23 @@ function SharedResponsePage() {
   useEffect(() => {
     let active = true;
     (async () => {
-      const { data, error } = await (supabase as any).rpc("get_shared_response", { p_token: token });
-      if (!active) return;
-      const row = Array.isArray(data) ? data[0] : null;
-      if (error || !row?.content) { setState("missing"); return; }
-      setContent(row.content);
-      setState("ready");
+      try {
+        const response = await fetch(`/api/shared-response?token=${encodeURIComponent(token)}`, {
+          method: "GET",
+          cache: "no-store",
+          credentials: "omit",
+        });
+        const result = await response.json().catch(() => ({})) as { content?: string };
+        if (!active) return;
+        if (!response.ok || typeof result.content !== "string" || !result.content) {
+          setState("missing");
+          return;
+        }
+        setContent(result.content);
+        setState("ready");
+      } catch {
+        if (active) setState("missing");
+      }
     })();
     return () => { active = false; };
   }, [token]);
