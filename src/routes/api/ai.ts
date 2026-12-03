@@ -258,16 +258,17 @@ export const Route = createFileRoute("/api/ai")({
                     for (let i = body.messages.length - 1; i >= 0; i--) {
                       const candidate = body.messages[i]!;
                       if (candidate.role !== "assistant") continue;
-                      const matches = [...candidate.content.matchAll(/\x60\x60\x60bright-react\\s*([\\s\\S]*?)\x60\x60\x60/gi)];
+                      const matches = [...candidate.content.matchAll(/\x60\x60\x60bright-react\s*([\s\S]*?)\x60\x60\x60/gi)];
                       const latest = matches.at(-1)?.[1]?.trim();
-                      if (latest && /(?:function\\s+App\\s*\\(|(?:const|let|var)\\s+App\\s*=)/.test(latest)) {
+                      if (latest && /(?:function\s+App\s*\(|(?:const|let|var)\s+App\s*=)/.test(latest)) {
                         existingReactCode = latest;
                         break;
                       }
                     }
                     if (!existingReactCode) {
                       editingReactRequest = false;
-                      emit({ type: "step", id: "react-web", kind: "edit_web", label: "No se pudo recuperar el código completo anterior", state: "fail" });
+                      creatingReact = false;
+                      emit({ type: "step", id: "react-web", kind: "edit_web", label: "No se pudo recuperar el código completo anterior; se conserva la versión actual", state: "fail" });
                     }
                   }
                   if (decision.explanation) emit({ type: "reasoning", text: decision.explanation + "\n" });
@@ -336,7 +337,7 @@ export const Route = createFileRoute("/api/ai")({
                 if (request.signal.aborted) break;
 
                 const historyWithoutReactSource = existingReactCode
-                  ? history.filter((m) => !(m.role === "assistant" && /\x60\x60\x60bright-react[\\s\\S]*?\x60\x60\x60/i.test(m.content)))
+                  ? history.filter((m) => !(m.role === "assistant" && /\x60\x60\x60bright-react[\s\S]*?\x60\x60\x60/i.test(m.content)))
                   : history;
                 const fit = ctx.fitHistory(historyWithoutReactSource, Math.max(0, avail - 100));
                 const sys = fit.omitted ? `${systemText}\n\n(Se omitieron ${fit.omitted} mensajes antiguos de esta conversación por espacio.)` : systemText;
@@ -344,7 +345,7 @@ export const Route = createFileRoute("/api/ai")({
                 const messages: GM[] = [
                   { role: "system", content: sys },
                   ...fit.kept,
-                  ...(existingReactCode ? [{ role: "assistant" as const, content: `Código React completo de la versión anterior (fuente obligatoria para editar; no lo reemplaces por una reconstrucción):\\n\\x60\\x60\\x60bright-react\\n${existingReactCode}\\n\\x60\\x60\\x60` }] : []),
+                  ...(existingReactCode ? [{ role: "assistant" as const, content: `Código React completo de la versión anterior (fuente obligatoria para editar; no lo reemplaces por una reconstrucción):\n\x60\x60\x60bright-react\n${existingReactCode}\n\x60\x60\x60` }] : []),
                   { role: "user", content: images.length ? [{ type: "text", text }, ...images.map((url) => ({ type: "image_url" as const, image_url: { url } }))] : text },
                 ];
 
