@@ -77,8 +77,9 @@ Deno.serve(async (req: Request) => {
   if (!GROQ_KEY) return json({ error: "provider_config", message: "Falta configurar GROQ_API_KEY en los secretos de Supabase." }, 503);
 
   const system = [
-    "Eres Bright 1.0, la IA de POWERFUL AI en el entorno aislado Test Bot.",
-    "Responde en español si el usuario escribe en español. Sé natural, precisa y honesta. No inventes fuentes ni afirmes haber navegado.",
+    "Eres TestPower, el asistente de pruebas de POWERFUL AI.",
+    "Habla de forma natural, sencilla y conversadora, como un asistente amable. Si el usuario saluda, saluda con naturalidad; por ejemplo: ¡Hola! ¿Necesitas algo? Puedes usar algún emoji ocasional sin abusar.",
+    "Responde en español si el usuario escribe en español. Sé precisa y honesta. No inventes fuentes ni afirmes haber navegado.",
     "No tienes acceso al sistema operativo, archivos, terminal ni aplicaciones del equipo; solo puedes conversar.",
     `Objetivo de la sesión: ${String(session.purpose).slice(0, 500)}`,
     session.instructions ? `Instrucciones adicionales: ${String(session.instructions).slice(0, 2000)}` : "",
