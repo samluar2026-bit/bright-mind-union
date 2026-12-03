@@ -250,7 +250,7 @@ export const Route = createFileRoute("/api/ai")({
                 const decision = choice.decision;
                 if (decision.action === "create_react" || decision.action === "edit_react") {
                   creatingReact = true;
-                  const editingReact = decision.action === "edit_react" && hasExistingReact;
+                  let editingReact = decision.action === "edit_react" && hasExistingReact;
                   editingReactRequest = editingReact;
                   if (editingReact) {
                     // Keep the latest complete React source separate from ordinary chat history.
@@ -267,13 +267,16 @@ export const Route = createFileRoute("/api/ai")({
                     }
                     if (!existingReactCode) {
                       editingReactRequest = false;
+                      editingReact = false;
                       creatingReact = false;
                       emit({ type: "step", id: "react-web", kind: "edit_web", label: "No se pudo recuperar el código completo anterior; se conserva la versión actual", state: "fail" });
                     }
                   }
                   if (decision.explanation) emit({ type: "reasoning", text: decision.explanation + "\n" });
-                  emit({ type: "step", id: "react-web", kind: editingReact ? "edit_web" : "create_web", label: editingReact ? "Editando la web React existente y conservando sus detalles" : "Creando una web nueva con React", state: "run" });
-                  systemText += "\n" + REACT_WEB_INSTRUCTIONS + (editingReact ? "\n\nMODO DE EDICIÓN DE PROYECTO EXISTENTE: el historial incluye el código completo de la versión React anterior. Tómalo como base obligatoria. Devuelve el componente completo actualizado, no un fragmento. Conserva todos los elementos, imágenes, textos, estructura, estilos y funciones que el usuario no pidió cambiar. No elimines ni sustituyas elementos existentes por versiones genéricas. Aplica únicamente los cambios solicitados y comprueba la coherencia del JSX antes de responder." : "\n\nMODO DE PROYECTO NUEVO: crea una web nueva y completa según la solicitud actual.");
+                  if (creatingReact) {
+                    emit({ type: "step", id: "react-web", kind: editingReact ? "edit_web" : "create_web", label: editingReact ? "Editando la web React existente y conservando sus detalles" : "Creando una web nueva con React", state: "run" });
+                    systemText += "\n" + REACT_WEB_INSTRUCTIONS + (editingReact ? "\n\nMODO DE EDICIÓN DE PROYECTO EXISTENTE: usa el bloque de código React completo proporcionado justo antes de la solicitud actual como fuente obligatoria. Devuelve el componente completo actualizado, no un fragmento. Conserva todos los elementos, imágenes, textos, estructura, estilos y funciones que el usuario no pidió cambiar. No elimines ni sustituyas elementos existentes por versiones genéricas. Aplica únicamente los cambios solicitados y comprueba la coherencia del JSX antes de responder." : "\n\nMODO DE PROYECTO NUEVO: crea una web nueva y completa según la solicitud actual.");
+                  }
                 } else if (decision.action !== "none") {
                   if (decision.explanation) emit({ type: "reasoning", text: decision.explanation + "\n" });
                   const creating = decision.action === "create_image";
