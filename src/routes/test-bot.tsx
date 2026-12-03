@@ -27,7 +27,13 @@ function detectLinux() {
 function TestBotPage() {
   const navigate = useNavigate();
   const [linux, setLinux] = useState<boolean | null>(null);
-  const [started, setStarted] = useState(false);
+  const [sessionId, setSessionId] = useState(() => {
+    try { return sessionStorage.getItem("bright-test-bot-session") || ""; } catch { return ""; }
+  });
+  const [started, setStarted] = useState(() => {
+    try { return Boolean(sessionStorage.getItem("bright-test-bot-session")); } catch { return false; }
+  });
+  const [startError, setStartError] = useState("");
   const [botName, setBotName] = useState("Test");
   const [purpose, setPurpose] = useState("");
   const [instructions, setInstructions] = useState("");
@@ -48,6 +54,7 @@ function TestBotPage() {
     event.preventDefault();
     if (!linux || !acceptBot || !acceptLinux || !purpose.trim() || busy) return;
     setBusy(true);
+    setStartError("");
     try {
       const response = await fetch("https://ffftgelnpqvurqymckhf.supabase.co/functions/v1/test-bot", {
         method: "POST",
@@ -57,12 +64,15 @@ function TestBotPage() {
       });
       const result = await response.json() as { ok?: boolean; credits?: number; sessionId?: string; message?: string };
       if (!response.ok || !result.ok || !result.sessionId) throw new Error(result.message || "No se pudo iniciar Test Bot.");
-      sessionStorage.setItem("bright-test-bot-session", result.sessionId);
+      setSessionId(result.sessionId);
+      try { sessionStorage.setItem("bright-test-bot-session", result.sessionId); } catch {
+        // Keep the session in React state if browser storage is unavailable.
+      }
       setCredits(result.credits ?? 100000);
       setMessages([{ id: 1, role: "assistant", content: `Sesión de IA iniciada. Soy ${botName.trim() || "Test"}, conectado a los modelos de POWERFUL AI. Tienes 100.000 créditos internos de prueba. El consumo depende del modelo y de los tokens utilizados.` }]);
       setStarted(true);
     } catch (error) {
-      window.alert(error instanceof Error ? error.message : "No se pudo iniciar la sesión.");
+      setStartError(error instanceof Error ? error.message : "No se pudo iniciar la sesión.");
     } finally {
       setBusy(false);
     }
@@ -87,7 +97,7 @@ function TestBotPage() {
             credentials: "omit",
             headers: {
               "Content-Type": "application/json",
-              "x-test-session": sessionStorage.getItem("bright-test-bot-session") || "",
+              "x-test-session": sessionId || (() => { try { return sessionStorage.getItem("bright-test-bot-session") || ""; } catch { return ""; } })(),
             },
             body: JSON.stringify({ action: "chat", messages: next.map(({ role, content }) => ({ role, content })) }),
           });
@@ -197,6 +207,7 @@ function TestBotPage() {
                 <span>Confirmo que estoy usando Linux. La web también detectó Linux en este navegador.</span>
               </label>
             </div>
+            {startError && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{startError}</p>}
             <Button type="submit" variant="brand" className="mt-5 h-11 w-full" disabled={!purpose.trim() || !acceptBot || !acceptLinux || busy}>
               <Bot className="mr-2 h-4 w-4" /> {busy ? "Preparando sesión…" : "Entrar como Test"}
             </Button>
