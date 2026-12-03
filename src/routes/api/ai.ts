@@ -242,7 +242,8 @@ export const Route = createFileRoute("/api/ai")({
                 }
               }
               if (body.mode === "chat" && !body.call && !body.resumePartial && !isVideoRequest) {
-                const choice = await decideMedia({ apiKey, chain, question: lastUser?.content ?? question, conversationContext: body.messages.slice(-10, -1).map((m) => `${m.role}: ${m.content.slice(0, 1200)}`).join("\n"), webSearch: body.webSearch, hasAttachedImage: images.length > 0, signal: request.signal, emit });
+                const hasExistingReact = body.messages.some((m) => m.role === "assistant" && /```bright-react[\s\S]*?```/.test(m.content));
+                const choice = await decideMedia({ apiKey, chain, question: lastUser?.content ?? question, conversationContext: body.messages.slice(-10, -1).map((m) => `${m.role}: ${m.content.slice(0, 1200)}`).join("\n"), webSearch: body.webSearch, hasAttachedImage: images.length > 0, hasExistingReact, signal: request.signal, emit });
                 mediaUsage = choice.usage ?? mediaUsage;
                 const decision = choice.decision;
                 if (decision.action === "create_react") {
