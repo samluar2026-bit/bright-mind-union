@@ -119,15 +119,10 @@ export const Route = createFileRoute("/api/test-bot")({
         const groqKey = process.env["GROQ_API_KEY"];
         if (!groqKey) return Response.json({ error: "provider", message: "Groq todavía no está configurado en el servidor." }, { status: 503 });
 
-        const providerResponse = await rest("api_providers?slug=eq.groq&select=default_model,fallback_models,is_enabled");
-        if (!providerResponse.ok) return Response.json({ error: "provider_config", message: "No se pudo cargar la configuración de modelos." }, { status: 503 });
-        const providers = await providerResponse.json() as { default_model: string | null; fallback_models: string[]; is_enabled: boolean }[];
-        const provider = providers[0];
-        if (provider && !provider.is_enabled) return Response.json({ error: "provider_disabled", message: "Groq está desactivado temporalmente." }, { status: 503 });
-
-        const defaultModel = provider?.default_model ?? "openai/gpt-oss-20b";
-        const fallbackModels = provider?.fallback_models?.length ? provider.fallback_models : ["openai/gpt-oss-120b", "qwen/qwen3.8-27b"];
-        const available = [defaultModel, ...fallbackModels];
+        // Keep the test environment self-contained: model selection is server-owned.
+        // This avoids requiring an api_providers table in the isolated Supabase project.
+        const defaultModel = "openai/gpt-oss-20b";
+        const fallbackModels = ["openai/gpt-oss-120b", "qwen/qwen3.8-27b"];
         const chain = [defaultModel, ...fallbackModels];
         const purpose = session.purpose.slice(0, 500);
         const instructions = session.instructions.slice(0, 2000);
