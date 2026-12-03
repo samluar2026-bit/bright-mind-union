@@ -110,7 +110,9 @@ function TestBotPage() {
           buffer = buffer.slice(index + 1);
           if (!line) continue;
           const item = JSON.parse(line) as { type?: string; text?: string; remaining?: number | null; model?: string; state?: string; retryIn?: number };
-          if (item.type === "status") {
+          if (item.type === "model" && item.model) {
+            setActiveModel(item.model);
+          } else if (item.type === "status") {
             setResponseStatus(item.state === "waiting" ? "Preparado para responder. Esperando disponibilidad…" : item.state === "switching" ? "Buscando otro modelo disponible…" : "Preparando respuesta…");
           } else if (item.type === "delta" && item.text) {
             setResponseStatus("Generando respuesta…");
