@@ -228,8 +228,6 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/test-bot': typeof TestBotRoute
-  '/test-bot': typeof TestBotRoute
-  '/test-bot': typeof TestBotRoute
   '/help': typeof HelpRoute
   '/models': typeof ModelsRoute
   '/plans': typeof PlansRoute
@@ -249,8 +247,6 @@ export interface FileRoutesByFullPath {
   '/api/ai': typeof ApiAiRoute
   '/api/generate-image': typeof ApiGenerateImageRoute
   '/api/transcribe': typeof ApiTranscribeRoute
-  '/api/test-bot': typeof ApiTestBotRoute
-  '/api/test-bot': typeof ApiTestBotRoute
   '/api/test-bot': typeof ApiTestBotRoute
   '/tools/$slug': typeof ToolsSlugRoute
   '/tools/': typeof ToolsIndexRoute
@@ -299,11 +295,10 @@ export interface FileRoutesByTo {
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/test-bot': typeof TestBotRoute
-  '/api/test-bot': typeof ApiTestBotRoute
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
+  '/test-bot': typeof TestBotRoute
   '/help': typeof HelpRoute
   '/models': typeof ModelsRoute
   '/plans': typeof PlansRoute
@@ -323,6 +318,7 @@ export interface FileRoutesById {
   '/api/ai': typeof ApiAiRoute
   '/api/generate-image': typeof ApiGenerateImageRoute
   '/api/transcribe': typeof ApiTranscribeRoute
+  '/api/test-bot': typeof ApiTestBotRoute
   '/tools/$slug': typeof ToolsSlugRoute
   '/tools/': typeof ToolsIndexRoute
   '/_authenticated/admin/ads': typeof AuthenticatedAdminAdsRoute
@@ -491,20 +487,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TestBotRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/test-bot': {
-      id: '/test-bot'
-      path: '/test-bot'
-      fullPath: '/test-bot'
-      preLoaderRoute: typeof TestBotRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/test-bot': {
-      id: '/test-bot'
-      path: '/test-bot'
-      fullPath: '/test-bot'
-      preLoaderRoute: typeof TestBotRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/auth': {
       id: '/auth'
       path: '/auth'
@@ -636,20 +618,6 @@ declare module '@tanstack/react-router' {
       path: '/api/generate-image'
       fullPath: '/api/generate-image'
       preLoaderRoute: typeof ApiGenerateImageRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/test-bot': {
-      id: '/api/test-bot'
-      path: '/api/test-bot'
-      fullPath: '/api/test-bot'
-      preLoaderRoute: typeof ApiTestBotRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/test-bot': {
-      id: '/api/test-bot'
-      path: '/api/test-bot'
-      fullPath: '/api/test-bot'
-      preLoaderRoute: typeof ApiTestBotRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/test-bot': {
