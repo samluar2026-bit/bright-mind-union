@@ -14,6 +14,7 @@ import { streamAi, statusLabel, AiError, type AiStatus, type Source, type Step }
 import { ReasoningPanel } from "@/components/chat/ReasoningPanel";
 import { VoiceButton } from "@/components/chat/VoiceButton";
 import { CallOverlay } from "@/components/chat/CallOverlay";
+import { chooseSpanishVoice } from "@/lib/browser-voice";
 import { ACCEPT, docsFor, fileToAttachment, imageDataUrl, storable, uploadImage, videoToAttachment, type Attachment, type ImageAtt } from "@/lib/chat-files";
 import { Markdown } from "@/components/common/Markdown";
 import { Logo, LogoMark } from "@/components/brand/Logo";
@@ -644,13 +645,12 @@ function MessageRow({ msg, canRegenerate, canEdit, onRegenerate, onEdit }: { msg
 
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(plainText);
-    utterance.lang = navigator.language || "es-ES";
     const availableVoices = window.speechSynthesis.getVoices();
-    const spanishVoices = availableVoices.filter((voice) => voice.lang.toLowerCase().startsWith("es"));
-    const masculineVoice = spanishVoices.find((voice) => /male|mascul|hombre|masculino/i.test(voice.name));
-    utterance.voice = masculineVoice ?? spanishVoices[0] ?? null;
-    utterance.pitch = 1.12;
-    utterance.rate = 1.08;
+    const spanishVoice = chooseSpanishVoice(availableVoices);
+    utterance.voice = spanishVoice ?? null;
+    utterance.lang = spanishVoice?.lang ?? "es-PE";
+    utterance.pitch = 0.88;
+    utterance.rate = 0.92;
     utterance.onend = () => {
       if (utteranceRef.current === utterance) {
         utteranceRef.current = null;
