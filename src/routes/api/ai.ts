@@ -217,6 +217,8 @@ export const Route = createFileRoute("/api/ai")({
               let editingImage = false;
               let creatingReact = body.resumeReact;
               let reactBufferedText = "";
+              let existingReactCode: string | null = null;
+              let editingReactRequest = false;
               if (creatingReact) systemText += "\n" + REACT_WEB_INSTRUCTIONS;
               let videoAnalysisSelected = false;
               if (body.mode === "chat" && !body.call && !body.resumePartial && isVideoRequest) {
@@ -249,6 +251,25 @@ export const Route = createFileRoute("/api/ai")({
                 if (decision.action === "create_react" || decision.action === "edit_react") {
                   creatingReact = true;
                   const editingReact = decision.action === "edit_react" && hasExistingReact;
+                  editingReactRequest = editingReact;
+                  if (editingReact) {
+                    // Keep the latest complete React source separate from ordinary chat history.
+                    // fitHistory intentionally clips old assistant messages to 700 tokens.
+                    for (let i = body.messages.length - 1; i >= 0; i--) {
+                      const candidate = body.messages[i]!;
+                      if (candidate.role !== "assistant") continue;
+                      const matches = [...candidate.content.matchAll(/\x60\x60\x60bright-react\\s*([\\s\\S]*?)\x60\x60\x60/gi)];
+                      const latest = matches.at(-1)?.[1]?.trim();
+                      if (latest && /(?:function\\s+App\\s*\\(|(?:const|let|var)\\s+App\\s*=)/.test(latest)) {
+                        existingReactCode = latest;
+                        break;
+                      }
+                    }
+                    if (!existingReactCode) {
+                      editingReactRequest = false;
+                      emit({ type: "step", id: "react-web", kind: "edit_web", label: "No se pudo recuperar el código completo anterior", state: "fail" });
+                    }
+                  }
                   if (decision.explanation) emit({ type: "reasoning", text: decision.explanation + "\n" });
                   emit({ type: "step", id: "react-web", kind: editingReact ? "edit_web" : "create_web", label: editingReact ? "Editando la web React existente y conservando sus detalles" : "Creando una web nueva con React", state: "run" });
                   systemText += "\n" + REACT_WEB_INSTRUCTIONS + (editingReact ? "\n\nMODO DE EDICIÓN DE PROYECTO EXISTENTE: el historial incluye el código completo de la versión React anterior. Tómalo como base obligatoria. Devuelve el componente completo actualizado, no un fragmento. Conserva todos los elementos, imágenes, textos, estructura, estilos y funciones que el usuario no pidió cambiar. No elimines ni sustituyas elementos existentes por versiones genéricas. Aplica únicamente los cambios solicitados y comprueba la coherencia del JSX antes de responder." : "\n\nMODO DE PROYECTO NUEVO: crea una web nueva y completa según la solicitud actual.");
@@ -290,8 +311,13 @@ export const Route = createFileRoute("/api/ai")({
 
               for (let attempt = 0; attempt < 4; attempt++) {
                 const budget = ctx.inputBudget();
-                const fixed = ctx.estimateTokens(systemText) + ctx.estimateTokens(question) + imageTokens + partialTokens + 250;
-                let avail = Math.max(400, budget - fixed);
+                const reactBaseTokens = existingReactCode ? ctx.estimateTokens(existingReactCode) + 100 : 0;
+                const fixed = ctx.estimateTokens(systemText) + ctx.estimateTokens(question) + imageTokens + partialTokens + reactBaseTokens + 250;
+                let avail = Math.max(0, budget - fixed);
+                if (editingReactRequest && existingReactCode && avail < 300) {
+                  result = { ok: false, text: "", error: "react_context_too_large:La web anterior es demasiado grande para este modelo en una sola edición. No se ha sustituido la versión que ya tenías." };
+                  break;
+                }
 
                 let docText = "";
                 if (docs.length) {
@@ -309,12 +335,16 @@ export const Route = createFileRoute("/api/ai")({
                 }
                 if (request.signal.aborted) break;
 
-                const fit = ctx.fitHistory(history, Math.max(0, avail - 100));
+                const historyWithoutReactSource = existingReactCode
+                  ? history.filter((m) => !(m.role === "assistant" && /\x60\x60\x60bright-react[\\s\\S]*?\x60\x60\x60/i.test(m.content)))
+                  : history;
+                const fit = ctx.fitHistory(historyWithoutReactSource, Math.max(0, avail - 100));
                 const sys = fit.omitted ? `${systemText}\n\n(Se omitieron ${fit.omitted} mensajes antiguos de esta conversación por espacio.)` : systemText;
                 const text = docText ? `${question}\n\n${docText}` : question;
                 const messages: GM[] = [
                   { role: "system", content: sys },
                   ...fit.kept,
+                  ...(existingReactCode ? [{ role: "assistant" as const, content: `Código React completo de la versión anterior (fuente obligatoria para editar; no lo reemplaces por una reconstrucción):\\n\\x60\\x60\\x60bright-react\\n${existingReactCode}\\n\\x60\\x60\\x60` }] : []),
                   { role: "user", content: images.length ? [{ type: "text", text }, ...images.map((url) => ({ type: "image_url" as const, image_url: { url } }))] : text },
                 ];
 
