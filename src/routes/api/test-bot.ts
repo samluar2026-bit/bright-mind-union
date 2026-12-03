@@ -32,7 +32,7 @@ const modelRate = (model: string) => {
   return 1;
 };
 const creditCost = (model: string, input: number, output: number) =>
-  Math.max(1, Math.ceil((input + output) / 1000) * modelRate(model));
+  Math.max(1, (input + output) * modelRate(model));
 
 export const Route = createFileRoute("/api/test-bot")({
   server: {
