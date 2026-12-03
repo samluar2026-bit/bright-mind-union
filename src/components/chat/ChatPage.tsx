@@ -649,8 +649,8 @@ function MessageRow({ msg, canRegenerate, canEdit, onRegenerate, onEdit }: { msg
     const spanishVoice = chooseSpanishVoice(availableVoices);
     utterance.voice = spanishVoice ?? null;
     utterance.lang = spanishVoice?.lang ?? "es-PE";
-    utterance.pitch = 0.88;
-    utterance.rate = 0.92;
+    utterance.pitch = 0.82;
+    utterance.rate = 0.88;
     utterance.onend = () => {
       if (utteranceRef.current === utterance) {
         utteranceRef.current = null;
