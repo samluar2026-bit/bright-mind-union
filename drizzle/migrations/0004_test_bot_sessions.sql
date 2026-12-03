@@ -53,7 +53,7 @@ BEGIN
 
   RETURN remaining;
 END;
-$;
+$$;
 
 REVOKE ALL ON FUNCTION public.consume_test_bot_credits(uuid, integer, integer, integer, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.consume_test_bot_credits(uuid, integer, integer, integer, text) TO service_role;
