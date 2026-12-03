@@ -111,7 +111,7 @@ function TestBotPage() {
           }
         } catch (error) {
           if (error instanceof Error && error.message !== "Failed to fetch" && error.message !== "NetworkError when attempting to fetch resource.") throw error;
-          setResponseStatus("Preparado para responder. Esperando disponibilidad…");
+          setResponseStatus("Razonando… buscando disponibilidad de otro modelo.");
           await new Promise((resolve) => setTimeout(resolve, 30000));
         }
       }
@@ -131,9 +131,9 @@ function TestBotPage() {
           if (item.type === "model" && item.model) {
             setActiveModel(item.model);
           } else if (item.type === "status") {
-            setResponseStatus(item.state === "waiting" ? "Preparado para responder. Esperando disponibilidad…" : item.state === "switching" ? "Buscando otro modelo disponible…" : "Preparando respuesta…");
+            setResponseStatus(item.state === "waiting" ? "Razonando… esperando que se libere un modelo." : item.state === "switching" ? "Razonando… cambiando a otro modelo disponible." : "Analizando tu mensaje…");
           } else if (item.type === "delta" && item.text) {
-            setResponseStatus("Generando respuesta…");
+            setResponseStatus("Redactando respuesta…");
             setMessages((current) => current.map((message) => message.id === assistantId ? { ...message, content: message.content + item.text } : message));
           } else if (item.type === "credits") {
             if (typeof item.remaining === "number") setCredits(item.remaining);
