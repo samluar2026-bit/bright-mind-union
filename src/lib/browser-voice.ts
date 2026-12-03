@@ -98,6 +98,24 @@ export function speakSpanish(text: string, onEnd: () => void, onError: () => voi
   });
 }
 
+/**
+ * Mobile Chrome/Safari only allow speech that was first started inside a tap.
+ * Call this from the mic button tap so later answers (which arrive after async
+ * network work, outside the gesture) are allowed to play.
+ */
+export function unlockSpeech() {
+  const speech = typeof window !== "undefined" ? window.speechSynthesis : undefined;
+  if (!speech) return;
+  try {
+    speech.getVoices();
+    const primer = new SpeechSynthesisUtterance(" ");
+    primer.volume = 0;
+    primer.lang = "es-PE";
+    speech.resume();
+    speech.speak(primer);
+  } catch { /* ignore: unlocking is best effort */ }
+}
+
 /** Cancel speech owned by the current call and invalidate any pending voice lookup. */
 export function cancelSpanishSpeech() {
   activeSpeechId += 1;

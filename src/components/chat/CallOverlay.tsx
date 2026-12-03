@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { LogoMark } from "@/components/brand/Logo";
 import { supabase } from "@/integrations/supabase/client";
 import { streamAi, type AiRequest } from "@/lib/ai-client";
-import { cancelSpanishSpeech, speakSpanish } from "@/lib/browser-voice";
+import { cancelSpanishSpeech, speakSpanish, unlockSpeech } from "@/lib/browser-voice";
 import { cn } from "@/lib/utils";
 
 type State = "idle" | "listening" | "thinking" | "speaking" | "waiting";
@@ -191,11 +191,13 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
     if (state === "listening") {
       // In call mode, pressing the mic button means "I finished speaking":
       // stop the recording and send it for transcription, not discard it.
+      unlockSpeech();
       if (frame.current !== null) window.clearInterval(frame.current);
       frame.current = null;
       if (recorder.current?.state === "recording") recorder.current.stop();
       setState("thinking");
     } else if (state === "idle") {
+      unlockSpeech();
       muted.current = false;
       void start();
     }
