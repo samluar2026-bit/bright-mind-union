@@ -263,6 +263,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/test-bot': typeof TestBotRoute
   '/help': typeof HelpRoute
   '/models': typeof ModelsRoute
   '/plans': typeof PlansRoute
@@ -281,6 +282,7 @@ export interface FileRoutesByTo {
   '/api/ai': typeof ApiAiRoute
   '/api/generate-image': typeof ApiGenerateImageRoute
   '/api/transcribe': typeof ApiTranscribeRoute
+  '/api/test-bot': typeof ApiTestBotRoute
   '/tools/$slug': typeof ToolsSlugRoute
   '/tools': typeof ToolsIndexRoute
   '/admin/ads': typeof AuthenticatedAdminAdsRoute
@@ -337,9 +339,6 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/test-bot'
-    | '/test-bot'
-    | '/test-bot'
-    | '/test-bot'
     | '/help'
     | '/models'
     | '/plans'
@@ -359,9 +358,6 @@ export interface FileRouteTypes {
     | '/api/ai'
     | '/api/generate-image'
     | '/api/transcribe'
-    | '/api/test-bot'
-    | '/api/test-bot'
-    | '/api/test-bot'
     | '/api/test-bot'
     | '/tools/$slug'
     | '/tools/'
@@ -412,6 +408,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_authenticated'
     | '/auth'
+    | '/test-bot'
     | '/help'
     | '/models'
     | '/plans'
@@ -431,6 +428,7 @@ export interface FileRouteTypes {
     | '/api/ai'
     | '/api/generate-image'
     | '/api/transcribe'
+    | '/api/test-bot'
     | '/tools/$slug'
     | '/tools/'
     | '/_authenticated/admin/ads'
