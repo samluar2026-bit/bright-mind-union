@@ -11,6 +11,6 @@ describe("browser call voice", () => {
     expect(VOICE_RATE).toBe(1.08);
   });
   it("does not read image URLs or executable code aloud", () => {
-    expect(spokenText("Hola. ![foto](https://example.org/a.jpg)\n```js\nalert(1)\n```\n[Fuente](https://example.org)")).toBe("Hola.  \n \nFuente");
+    expect(spokenText("Hola. ![foto](https://example.org/a.jpg)\n```js\nalert(1)\n```\n[Fuente](https://example.org)")).toBe("Hola. Fuente");
   });
 });

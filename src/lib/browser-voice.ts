@@ -1,5 +1,5 @@
-export const VOICE_PITCH = 1.0;
-export const VOICE_RATE = 0.82;
+export const VOICE_PITCH = 1.10;
+export const VOICE_RATE = 1.08;
 const LOCALES = ["es-PE", "es-419", "es-US", "es-MX", "es-ES"];
 
 // Keep the active utterance strongly referenced while Chrome is speaking.
