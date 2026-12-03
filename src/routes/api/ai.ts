@@ -424,9 +424,9 @@ export const Route = createFileRoute("/api/ai")({
                     reactCode = recovered.code;
                     hasApp = true;
                     sourceText = "```bright-react\n" + reactCode + "\n```";
-                    match = sourceText.match(/```bright-react\\s*([\\s\\S]*?)```/i);
+                    match = sourceText.match(/```bright-react\s*([\s\S]*?)```/i);
                     result = { ok: true, text: sourceText, model: "gateway/" + recovered.model, usage: result.usage };
-                    emit({ type: "step", id: "react-gateway-agent", kind: "agent", label: "Agente " + reactGatewayAgent + " conectado", state: "ok" });
+                    emit({ type: "step", id: "react-gateway-agent", kind: "agent", label: "Agente " + (recovered.model.split("/").at(-1)?.replace(/[-_]/g, " ") ?? recovered.model) + " conectado", state: "ok" });
                   }
                 }
                 const created = result.ok && reactCode.length > 40 && hasApp;
