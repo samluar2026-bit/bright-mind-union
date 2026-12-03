@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as TestBotRouteImport } from './routes/test-bot'
 import { Route as HelpRouteImport } from './routes/help'
 import { Route as ModelsRouteImport } from './routes/models'
 import { Route as PlansRouteImport } from './routes/plans'
@@ -31,6 +32,7 @@ import { Route as AuthenticatedSubscriptionRouteImport } from './routes/_authent
 import { Route as ApiAiRouteImport } from './routes/api/ai'
 import { Route as ApiGenerateImageRouteImport } from './routes/api/generate-image'
 import { Route as ApiTranscribeRouteImport } from './routes/api/transcribe'
+import { Route as ApiTestBotRouteImport } from './routes/api/test-bot'
 import { Route as ToolsIndexRouteImport } from './routes/tools.index'
 import { Route as ToolsSlugRouteImport } from './routes/tools.$slug'
 import { Route as AuthenticatedAdminIndexRouteImport } from './routes/_authenticated/admin.index'
@@ -50,6 +52,11 @@ const IndexRoute = IndexRouteImport.update({
 } as any)
 const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
   id: '/_authenticated',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TestBotRoute = TestBotRouteImport.update({
+  id: '/test-bot',
+  path: '/test-bot',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthRoute = AuthRouteImport.update({
@@ -149,6 +156,11 @@ const ApiGenerateImageRoute = ApiGenerateImageRouteImport.update({
   path: '/api/generate-image',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiTestBotRoute = ApiTestBotRouteImport.update({
+  id: '/api/test-bot',
+  path: '/api/test-bot',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiTranscribeRoute = ApiTranscribeRouteImport.update({
   id: '/api/transcribe',
   path: '/api/transcribe',
@@ -215,6 +227,10 @@ const AuthenticatedChatThreadIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/test-bot': typeof TestBotRoute
+  '/test-bot': typeof TestBotRoute
+  '/test-bot': typeof TestBotRoute
+  '/test-bot': typeof TestBotRoute
   '/help': typeof HelpRoute
   '/models': typeof ModelsRoute
   '/plans': typeof PlansRoute
@@ -234,6 +250,9 @@ export interface FileRoutesByFullPath {
   '/api/ai': typeof ApiAiRoute
   '/api/generate-image': typeof ApiGenerateImageRoute
   '/api/transcribe': typeof ApiTranscribeRoute
+  '/api/test-bot': typeof ApiTestBotRoute
+  '/api/test-bot': typeof ApiTestBotRoute
+  '/api/test-bot': typeof ApiTestBotRoute
   '/tools/$slug': typeof ToolsSlugRoute
   '/tools/': typeof ToolsIndexRoute
   '/admin/ads': typeof AuthenticatedAdminAdsRoute
@@ -320,6 +339,9 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/auth'
+    | '/test-bot'
+    | '/test-bot'
+    | '/test-bot'
     | '/help'
     | '/models'
     | '/plans'
@@ -339,6 +361,9 @@ export interface FileRouteTypes {
     | '/api/ai'
     | '/api/generate-image'
     | '/api/transcribe'
+    | '/api/test-bot'
+    | '/api/test-bot'
+    | '/api/test-bot'
     | '/tools/$slug'
     | '/tools/'
     | '/admin/ads'
@@ -424,6 +449,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
+  TestBotRoute: typeof TestBotRoute
   HelpRoute: typeof HelpRoute
   ModelsRoute: typeof ModelsRoute
   PlansRoute: typeof PlansRoute
@@ -434,6 +460,7 @@ export interface RootRouteChildren {
   ApiAiRoute: typeof ApiAiRoute
   ApiGenerateImageRoute: typeof ApiGenerateImageRoute
   ApiTranscribeRoute: typeof ApiTranscribeRoute
+  ApiTestBotRoute: typeof ApiTestBotRoute
   ToolsSlugRoute: typeof ToolsSlugRoute
   ToolsIndexRoute: typeof ToolsIndexRoute
 }
@@ -452,6 +479,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AuthenticatedRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/test-bot': {
+      id: '/test-bot'
+      path: '/test-bot'
+      fullPath: '/test-bot'
+      preLoaderRoute: typeof TestBotRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auth': {
@@ -585,6 +619,13 @@ declare module '@tanstack/react-router' {
       path: '/api/generate-image'
       fullPath: '/api/generate-image'
       preLoaderRoute: typeof ApiGenerateImageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/test-bot': {
+      id: '/api/test-bot'
+      path: '/api/test-bot'
+      fullPath: '/api/test-bot'
+      preLoaderRoute: typeof ApiTestBotRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/transcribe': {
@@ -732,6 +773,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
+  TestBotRoute: TestBotRoute,
   HelpRoute: HelpRoute,
   ModelsRoute: ModelsRoute,
   PlansRoute: PlansRoute,
@@ -742,6 +784,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAiRoute: ApiAiRoute,
   ApiGenerateImageRoute: ApiGenerateImageRoute,
   ApiTranscribeRoute: ApiTranscribeRoute,
+  ApiTestBotRoute: ApiTestBotRoute,
   ToolsSlugRoute: ToolsSlugRoute,
   ToolsIndexRoute: ToolsIndexRoute,
 }
