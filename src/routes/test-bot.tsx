@@ -10,7 +10,7 @@ type ChatMessage = { id: number; role: "user" | "assistant"; content: string };
 export const Route = createFileRoute("/test-bot")({
   head: () => ({
     meta: [
-      { title: "Test Bot — POWERFUL AI" },
+      { title: "TestPower — POWERFUL AI" },
       { name: "description", content: "Sesión aislada de IA para pruebas en Linux." },
     ],
   }),
@@ -34,7 +34,7 @@ function TestBotPage() {
     try { return Boolean(sessionStorage.getItem("bright-test-bot-session")); } catch { return false; }
   });
   const [startError, setStartError] = useState("");
-  const [botName, setBotName] = useState("Test");
+  const [botName, setBotName] = useState("TestPower");
   const [purpose, setPurpose] = useState("");
   const [instructions, setInstructions] = useState("");
   const [acceptBot, setAcceptBot] = useState(false);
@@ -69,7 +69,7 @@ function TestBotPage() {
         // Keep the session in React state if browser storage is unavailable.
       }
       setCredits(result.credits ?? 100000);
-      setMessages([{ id: 1, role: "assistant", content: `Sesión de IA iniciada. Soy ${botName.trim() || "Test"}, conectado a los modelos de POWERFUL AI. Tienes 100.000 créditos internos de prueba. El consumo depende del modelo y de los tokens utilizados.` }]);
+      setMessages([{ id: 1, role: "assistant", content: `¡Hola! Soy ${botName.trim() || "TestPower"}. ¿Necesitas algo? 👌` }]);
       setStarted(true);
     } catch (error) {
       setStartError(error instanceof Error ? error.message : "No se pudo iniciar la sesión.");
@@ -180,13 +180,13 @@ function TestBotPage() {
           <form onSubmit={startTest} className="glass glow-border m-auto w-full max-w-xl rounded-3xl p-6 sm:p-8">
             <div className="text-center">
               <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-brand/15"><Bot className="h-7 w-7 text-neon" /></div>
-              <h1 className="mt-4 text-2xl font-bold">Configurar Test Bot</h1>
+              <h1 className="mt-4 text-2xl font-bold">Configurar TestPower</h1>
               <p className="mt-2 text-sm text-muted-foreground">Inicia una sesión de IA real con un saldo independiente de 100.000 créditos de prueba.</p>
             </div>
             <div className="mt-6 grid gap-4">
               <div className="grid gap-1.5">
                 <label htmlFor="test-name" className="text-sm font-medium">Nombre del perfil de prueba</label>
-                <Input id="test-name" value={botName} onChange={(e) => setBotName(e.target.value)} maxLength={32} placeholder="Test" />
+                <Input id="test-name" value={botName} onChange={(e) => setBotName(e.target.value)} maxLength={32} placeholder="TestPower" />
               </div>
               <div className="grid gap-1.5">
                 <label htmlFor="test-purpose" className="text-sm font-medium">¿Qué quieres probar?</label>
@@ -209,7 +209,7 @@ function TestBotPage() {
             </div>
             {startError && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{startError}</p>}
             <Button type="submit" variant="brand" className="mt-5 h-11 w-full" disabled={!purpose.trim() || !acceptBot || !acceptLinux || busy}>
-              <Bot className="mr-2 h-4 w-4" /> {busy ? "Preparando sesión…" : "Entrar como Test"}
+              <Bot className="mr-2 h-4 w-4" /> {busy ? "Preparando sesión…" : "Entrar como TestPower"}
             </Button>
             <p className="mt-3 text-center text-xs text-muted-foreground">Perfil temporal aislado. No accede a cuentas ni conversaciones de otros usuarios.</p>
           </form>
@@ -218,7 +218,7 @@ function TestBotPage() {
             <header className="flex flex-wrap items-center gap-3 border-b border-border p-4">
               <div className="grid h-11 w-11 place-items-center rounded-xl bg-brand/15"><Bot className="h-6 w-6 text-neon" /></div>
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 font-semibold"><span>{botName.trim() || "Test"}</span><span className="rounded-md border border-emerald-500/30 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-500">TEST</span></div>
+                <div className="flex items-center gap-2 font-semibold"><span>{botName.trim() || "TestPower"}</span><span className="rounded-md border border-emerald-500/30 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-500">TEST</span></div>
                 <p className="text-xs text-muted-foreground">{activeModel ? "Modelo automático: " + activeModel : "POWERFUL AI · Selección automática de modelo"}</p>
               </div>
               <div className="flex items-center gap-1 text-xs font-semibold tabular-nums text-emerald-500"><CheckCircle2 className="h-4 w-4" /> {credits.toLocaleString("es-PE")} créditos</div>
@@ -227,7 +227,7 @@ function TestBotPage() {
               {messages.map((message) => (
                 <div key={message.id} className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}>
                   <div className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm ${message.role === "user" ? "bg-primary text-primary-foreground" : "border border-border bg-background/70"}`}>
-                    {message.role === "assistant" && <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-neon"><Bot className="h-3.5 w-3.5" /> {botName.trim() || "Test"}</div>}
+                    {message.role === "assistant" && <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-neon"><Bot className="h-3.5 w-3.5" /> {botName.trim() || "TestPower"}</div>}
                     <p className="whitespace-pre-wrap">{message.content || (busy && message.role === "assistant" ? responseStatus : "")}</p>
                   </div>
                 </div>
