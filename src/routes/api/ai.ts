@@ -420,7 +420,7 @@ export const Route = createFileRoute("/api/ai")({
                   } else {
                     const { editImage, imageSettings } = await import("@/lib/server/image-gateway.server");
                     const editPrompt = `Edit the supplied image according to this request: ${question.slice(0, 3000)}. Preserve the original main subject, identity, pose, composition, and all unrequested details. Add or change only what the user explicitly requested. Match the original image's lighting, perspective, color, texture, and photographic or illustrative style. If the source is a realistic photograph, keep the result photorealistic; do not convert it to SVG, cartoon, or illustration unless explicitly requested. Produce one coherent finished image.`;
-                    const edited = await editImage(apiKey, editPrompt, images[0], request.signal);
+                    const edited = await editImage(editPrompt, images[0], request.signal);
                     if (!edited.ok) throw new Error(`HTTP ${edited.status}`);
                     const payload = await edited.json() as { data?: { b64_json?: string }[]; error?: { message?: string } };
                     const encoded = payload.data?.[0]?.b64_json;
