@@ -36,9 +36,8 @@ function TestBotPage() {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [credits, setCredits] = useState(100000);
-  const [models, setModels] = useState<string[]>(["auto", "openai/gpt-oss-20b", "openai/gpt-oss-120b", "qwen/qwen3.8-27b"]);
-  const [model, setModel] = useState("auto");
   const [activeModel, setActiveModel] = useState("");
+  const [responseStatus, setResponseStatus] = useState("Preparando respuesta…");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
 
   useEffect(() => {
@@ -56,10 +55,9 @@ function TestBotPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "start", acceptBot: true, acceptLinux: true, purpose: purpose.trim(), instructions }),
       });
-      const result = await response.json() as { ok?: boolean; credits?: number; models?: string[]; message?: string };
+      const result = await response.json() as { ok?: boolean; credits?: number; message?: string };
       if (!response.ok || !result.ok) throw new Error(result.message || "No se pudo iniciar Test Bot.");
       setCredits(result.credits ?? 100000);
-      if (result.models?.length) setModels(result.models);
       setMessages([{ id: 1, role: "assistant", content: `Sesión de IA iniciada. Soy ${botName.trim() || "Test"}, conectado a los modelos de POWERFUL AI. Tienes 100.000 créditos internos de prueba. El consumo depende del modelo y de los tokens utilizados.` }]);
       setStarted(true);
     } catch (error) {
@@ -84,11 +82,11 @@ function TestBotPage() {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "chat", model, messages: next.map(({ role, content }) => ({ role, content })) }),
+        body: JSON.stringify({ action: "chat", messages: next.map(({ role, content }) => ({ role, content })) }),
       });
       if (!response.ok || !response.body) {
-        const failure = await response.json().catch(() => ({})) as { message?: string };
-        throw new Error(failure.message || "No se pudo conectar con la IA.");
+        setResponseStatus("Preparado para responder. Esperando a que la IA esté disponible…");
+        throw new Error("TEST_BOT_WAITING");
       }
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
@@ -102,20 +100,22 @@ function TestBotPage() {
           const line = buffer.slice(0, index).trim();
           buffer = buffer.slice(index + 1);
           if (!line) continue;
-          const item = JSON.parse(line) as { type?: string; text?: string; remaining?: number | null; model?: string; message?: string };
-          if (item.type === "delta" && item.text) {
+          const item = JSON.parse(line) as { type?: string; text?: string; remaining?: number | null; model?: string; state?: string; retryIn?: number };
+          if (item.type === "status") {
+            setResponseStatus(item.state === "waiting" ? "Preparado para responder. Esperando disponibilidad…" : item.state === "switching" ? "Buscando otro modelo disponible…" : "Preparando respuesta…");
+          } else if (item.type === "delta" && item.text) {
+            setResponseStatus("Generando respuesta…");
             setMessages((current) => current.map((message) => message.id === assistantId ? { ...message, content: message.content + item.text } : message));
           } else if (item.type === "credits") {
             if (typeof item.remaining === "number") setCredits(item.remaining);
             if (item.model) setActiveModel(item.model);
-          } else if (item.type === "error") {
-            setMessages((current) => current.map((message) => message.id === assistantId ? { ...message, content: message.content || item.message || "No se pudo completar la respuesta." } : message));
           }
         }
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Error al consultar la IA.";
-      setMessages((current) => current.map((item) => item.id === assistantId ? { ...item, content: item.content || message } : item));
+      if (!(error instanceof Error) || error.message !== "TEST_BOT_WAITING") {
+        setResponseStatus("Preparado para responder. Esperando disponibilidad…");
+      }
     } finally {
       setBusy(false);
     }
@@ -189,12 +189,9 @@ function TestBotPage() {
               <div className="grid h-11 w-11 place-items-center rounded-xl bg-brand/15"><Bot className="h-6 w-6 text-neon" /></div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 font-semibold"><span>{botName.trim() || "Test"}</span><span className="rounded-md border border-emerald-500/30 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-500">TEST</span></div>
-                <p className="text-xs text-muted-foreground">{activeModel || "POWERFUL AI · Groq"}</p>
+                <p className="text-xs text-muted-foreground">{activeModel ? "Modelo automático: " + activeModel : "POWERFUL AI · Selección automática de modelo"}</p>
               </div>
               <div className="flex items-center gap-1 text-xs font-semibold tabular-nums text-emerald-500"><CheckCircle2 className="h-4 w-4" /> {credits.toLocaleString("es-PE")} créditos</div>
-              <select aria-label="Modelo de IA" value={model} onChange={(e) => setModel(e.target.value)} disabled={busy} className="h-9 max-w-full rounded-lg border border-border bg-background px-2 text-xs">
-                {models.map((item) => <option key={item} value={item}>{item === "auto" ? "Automático · tarifa según modelo" : `${item} · x${item.includes("120b") ? 4 : item.startsWith("qwen/") ? 2 : 1} créditos/token`}</option>)}
-              </select>
             </header>
             <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
               {messages.map((message) => (
@@ -211,7 +208,7 @@ function TestBotPage() {
                 <Textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={2} maxLength={30000} placeholder={credits > 0 ? "Escribe un mensaje…" : "Saldo de prueba agotado"} className="max-h-32 min-h-12 resize-y" disabled={busy || credits <= 0} />
                 <Button type="submit" variant="brand" size="icon" aria-label="Enviar mensaje" disabled={!draft.trim() || busy || credits <= 0}><Send className="h-4 w-4" /></Button>
               </div>
-              <p className="mt-2 text-center text-[11px] text-muted-foreground">Los créditos se descuentan según el modelo y los tokens de entrada y salida. El proveedor mantiene sus propios límites.</p>
+              <p className="mt-2 text-center text-[11px] text-muted-foreground">{busy ? responseStatus : "Selección automática de modelos. Si todos alcanzan su cuota, la IA esperará y reintentará sin mostrar errores técnicos."}</p>
             </form>
           </section>
         )}
