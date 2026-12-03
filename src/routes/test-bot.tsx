@@ -207,7 +207,7 @@ function TestBotPage() {
                 <div key={message.id} className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}>
                   <div className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm ${message.role === "user" ? "bg-primary text-primary-foreground" : "border border-border bg-background/70"}`}>
                     {message.role === "assistant" && <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-neon"><Bot className="h-3.5 w-3.5" /> {botName.trim() || "Test"}</div>}
-                    <p className="whitespace-pre-wrap">{message.content || (busy && message.role === "assistant" ? "Pensando…" : "")}</p>
+                    <p className="whitespace-pre-wrap">{message.content || (busy && message.role === "assistant" ? responseStatus : "")}</p>
                   </div>
                 </div>
               ))}
