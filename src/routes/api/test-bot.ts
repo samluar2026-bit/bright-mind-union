@@ -14,7 +14,6 @@ const ChatRequest = z.object({
     role: z.enum(["user", "assistant"]),
     content: z.string().max(30000),
   })).min(1).max(40),
-  model: z.string().max(120).default("auto"),
 }).refine((value) => value.messages.reduce((total, message) => total + message.content.length, 0) <= 80000, {
   message: "El historial de prueba es demasiado largo. Empieza una conversación nueva.",
 });
@@ -129,11 +128,7 @@ export const Route = createFileRoute("/api/test-bot")({
         const defaultModel = provider?.default_model ?? "openai/gpt-oss-20b";
         const fallbackModels = provider?.fallback_models?.length ? provider.fallback_models : ["openai/gpt-oss-120b", "qwen/qwen3.8-27b"];
         const available = [defaultModel, ...fallbackModels];
-        const requested = parsed.data.model === "auto" ? undefined : parsed.data.model;
-        if (requested && !available.includes(requested)) {
-          return Response.json({ error: "model", message: "Ese modelo no está habilitado para Test Bot." }, { status: 400 });
-        }
-        const chain = requested ? [requested, defaultModel, ...fallbackModels] : [defaultModel, ...fallbackModels];
+        const chain = [defaultModel, ...fallbackModels];
         const purpose = session.purpose.slice(0, 500);
         const instructions = session.instructions.slice(0, 2000);
         const messages = [
@@ -158,42 +153,57 @@ export const Route = createFileRoute("/api/test-bot")({
             };
             try {
               const { runEngine } = await import("@/lib/server/groq.server");
-              const result = await runEngine({
-                apiKey: groqKey,
-                chain,
-                messages,
-                temperature: 0.7,
-                search: false,
-                signal: request.signal,
-                maxTokens: 4096,
-                effort: "medium",
-                emit: (event) => emit(event),
-              });
-              if (result.ok) {
-                const usedModel = result.model ?? chain[0];
-                const measuredInput = result.usage?.in ?? 0;
-                const measuredOutput = result.usage?.out ?? 0;
-                const inputTokens = measuredInput || Math.ceil(messages.reduce((total, message) => total + message.content.length, 0) / 4);
-                const outputTokens = measuredOutput || Math.ceil(result.text.length / 4);
-                const charge = creditCost(usedModel, inputTokens, outputTokens);
-                const charged = await rest("rpc/consume_test_bot_credits", {
-                  method: "POST",
-                  body: JSON.stringify({
-                    p_session_id: sessionId,
-                    p_amount: charge,
-                    p_input_tokens: inputTokens,
-                    p_output_tokens: outputTokens,
-                    p_model: usedModel,
-                  }),
+              let partial = "";
+              while (!request.signal.aborted) {
+                const result = await runEngine({
+                  apiKey: groqKey,
+                  chain,
+                  messages,
+                  partial,
+                  temperature: 0.7,
+                  search: false,
+                  signal: request.signal,
+                  maxTokens: 4096,
+                  effort: "medium",
+                  waitBudgetMs: 24 * 60 * 60 * 1000,
+                  emit: (event) => emit(event),
                 });
-                if (!charged.ok) {
-                  emit({ type: "error", code: "billing", message: "La respuesta se generó, pero no se pudo actualizar el saldo de prueba. Detuve la sesión por seguridad." });
-                } else {
+                if (result.ok) {
+                  const usedModel = result.model ?? chain[0];
+                  const measuredInput = result.usage?.in ?? 0;
+                  const measuredOutput = result.usage?.out ?? 0;
+                  const inputTokens = measuredInput || Math.ceil(messages.reduce((total, message) => total + message.content.length, 0) / 4);
+                  const outputTokens = measuredOutput || Math.ceil(result.text.length / 4);
+                  const charge = creditCost(usedModel, inputTokens, outputTokens);
+                  const charged = await rest("rpc/consume_test_bot_credits", {
+                    method: "POST",
+                    body: JSON.stringify({
+                      p_session_id: sessionId,
+                      p_amount: charge,
+                      p_input_tokens: inputTokens,
+                      p_output_tokens: outputTokens,
+                      p_model: usedModel,
+                    }),
+                  });
+                  if (!charged.ok) {
+                    emit({ type: "status", state: "waiting", detail: "pending-balance" });
+                    await new Promise((resolve) => setTimeout(resolve, 30000));
+                    continue;
+                  }
                   const remaining = await charged.json() as number | null;
                   emit({ type: "credits", remaining, used: charge, model: usedModel, inputTokens, outputTokens });
+                  break;
                 }
-              } else if (result.error && result.error !== "aborted") {
-                emit({ type: "error", code: "model", message: result.error.startsWith("auth:") ? "El proveedor rechazó la clave configurada. El administrador debe revisarla." : result.error.startsWith("provider:") ? "Los modelos disponibles no pudieron responder en este momento." : "No se pudo completar la respuesta. Inténtalo otra vez." });
+                if (result.error === "aborted") break;
+                partial = result.text || partial;
+                emit({ type: "status", state: "waiting" });
+                await new Promise<void>((resolve) => {
+                  const timer = setTimeout(resolve, 30000);
+                  request.signal.addEventListener("abort", () => {
+                    clearTimeout(timer);
+                    resolve();
+                  }, { once: true });
+                });
               }
             } catch (error) {
               console.error("Test Bot AI error", error);
