@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { LovableMark } from "@lovable.dev/cloud-auth-js/react";
-import { Loader2, MailCheck } from "lucide-react";
+import { Bot, Loader2, MailCheck } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
@@ -45,6 +45,16 @@ function AuthPage() {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
+  const [isLinux, setIsLinux] = useState(false);
+
+  useEffect(() => {
+    const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+    const platform = nav.userAgentData?.platform || navigator.platform || "";
+    const ua = navigator.userAgent || "";
+    const android = /Android/i.test(ua);
+    const chromeOS = /CrOS/i.test(ua) || /Chrome OS/i.test(platform);
+    setIsLinux(!android && !chromeOS && /^Linux/i.test(platform));
+  }, []);
   const target = search.redirect ?? "/dashboard";
 
   useEffect(() => {
@@ -144,6 +154,14 @@ function AuthPage() {
                 {mode === "signup" ? "Crear cuenta" : mode === "forgot" ? "Enviar enlace" : "Iniciar sesión"}
               </Button>
             </form>
+            {isLinux && mode === "signin" && (
+              <div className="mt-4 border-t border-border pt-4">
+                <Button asChild type="button" variant="outline" className="h-11 w-full gap-2">
+                  <Link to="/test-bot"><Bot className="h-4 w-4" /> Test Bot <span className="text-xs text-muted-foreground">· Linux</span></Link>
+                </Button>
+                <p className="mt-2 text-center text-xs text-muted-foreground">Entorno local de pruebas, sin iniciar sesión ni consumir créditos.</p>
+              </div>
+            )}
             <p className="mt-5 text-center text-sm text-muted-foreground">
               {mode === "signin" ? (
                 <>¿No tienes cuenta? <button onClick={() => setMode("signup")} className="font-semibold text-primary hover:underline">Regístrate</button></>
