@@ -412,7 +412,6 @@ export const Route = createFileRoute("/api/ai")({
                 const created = result.ok && /```bright-image\s+<svg[\s\S]*<\/svg>\s*```/.test(result.text);
                 emit({ type: "step", id: "visual-tool", kind: "image_create", label: created ? "Ilustración lista para dibujar" : "No se creó la ilustración", state: created ? "ok" : "fail" });
               }
-              let reactGatewayAgent: string | null = null;
               if (creatingReact) {
                 let sourceText = result.text || reactBufferedText;
                 let match = sourceText.match(/```bright-react\s*([\s\S]*?)```/i);
@@ -424,8 +423,9 @@ export const Route = createFileRoute("/api/ai")({
                   if (recovered) {
                     reactCode = recovered.code;
                     hasApp = true;
-                    reactGatewayAgent = recovered.model.split("/").at(-1)?.replace(/[-_]/g, " ") ?? recovered.model;
-                    result = { ok: true, text: "```bright-react\n" + reactCode + "\n```", model: "gateway/" + recovered.model, usage: result.usage };
+                    sourceText = "```bright-react\n" + reactCode + "\n```";
+                    match = sourceText.match(/```bright-react\\s*([\\s\\S]*?)```/i);
+                    result = { ok: true, text: sourceText, model: "gateway/" + recovered.model, usage: result.usage };
                     emit({ type: "step", id: "react-gateway-agent", kind: "agent", label: "Agente " + reactGatewayAgent + " conectado", state: "ok" });
                   }
                 }
