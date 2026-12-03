@@ -156,8 +156,10 @@ export const Route = createFileRoute("/api/test-bot")({
               });
               if (result.ok) {
                 const usedModel = result.model ?? chain[0];
-                const inputTokens = result.usage?.in ?? 0;
-                const outputTokens = result.usage?.out ?? 0;
+                const measuredInput = result.usage?.in ?? 0;
+                const measuredOutput = result.usage?.out ?? 0;
+                const inputTokens = measuredInput || Math.ceil(messages.reduce((total, message) => total + message.content.length, 0) / 4);
+                const outputTokens = measuredOutput || Math.ceil(result.text.length / 4);
                 const charge = creditCost(usedModel, inputTokens, outputTokens);
                 const charged = await rest("rpc/consume_test_bot_credits", {
                   method: "POST",
