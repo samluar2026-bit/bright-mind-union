@@ -6,6 +6,7 @@ import rehypeHighlight from "rehype-highlight";
 import "highlight.js/styles/github-dark.css";
 import { Check, Copy, Eye, X } from "lucide-react";
 import { GeneratedImage } from "@/components/chat/GeneratedImage";
+import { supabase } from "@/integrations/supabase/client";
 import { ReactPreview } from "@/components/chat/ReactPreview";
 import { limitMarkdownImages } from "@/lib/chat-media";
 import type { Source } from "@/lib/ai-client";
@@ -71,6 +72,19 @@ function HtmlPreview({ code, onClose }: { code: string; onClose: () => void }) {
   );
 }
 
+function StoredImage({ path, alt }: { path: string; alt: string }) {
+  const [url, setUrl] = useState("");
+  useEffect(() => {
+    let active = true;
+    supabase.storage.from("attachments").createSignedUrl(path, 60 * 60).then(({ data }) => {
+      if (active) setUrl(data?.signedUrl ?? "");
+    });
+    return () => { active = false; };
+  }, [path]);
+  if (!url) return <span className="my-3 block aspect-square max-h-96 w-full animate-pulse rounded-lg bg-muted" aria-label="Cargando imagen editada" />;
+  return <img src={url} alt={alt} loading="lazy" decoding="async" className="max-h-96 w-full rounded-lg border border-border object-contain" />;
+}
+
 function CodeBlock({
   children,
   className,
@@ -134,7 +148,7 @@ export const Markdown = memo(function Markdown({ children, sources = [] }: { chi
             const id = src?.startsWith("https://bright.image/") ? src.slice("https://bright.image/".length) : null;
             const image = sources.find((s) => s.id === id && s.imageUrl);
             if (id && !image) return null;
-            return <span className="my-3 block max-w-lg"><a href={image?.url ?? src} target="_blank" rel="noopener noreferrer nofollow" className="block"><img src={image?.imageUrl ?? src} alt={alt ?? image?.title ?? "Imagen"} loading="lazy" decoding="async" referrerPolicy="strict-origin-when-cross-origin" onError={(event) => { const element = event.currentTarget; const fallback = image?.originalImageUrl; if (fallback && element.dataset.originalFallback !== "used") { element.dataset.originalFallback = "used"; element.src = fallback; return; } element.style.display = "none"; }} className="max-h-96 w-full rounded-lg border border-border object-contain" /></a>{image && <span className="mt-1 block text-xs text-muted-foreground"><a href={image.url} target="_blank" rel="noopener noreferrer nofollow">Wikimedia Commons</a> · {image.license}</span>}</span>;
+            return <span className="my-3 block max-w-lg">{image?.storagePath ? <StoredImage path={image.storagePath} alt={alt ?? image.title} /> : <a href={image?.url ?? src} target="_blank" rel="noopener noreferrer nofollow" className="block"><img src={image?.imageUrl ?? src} alt={alt ?? image?.title ?? "Imagen"} loading="lazy" decoding="async" referrerPolicy="strict-origin-when-cross-origin" onError={(event) => { const element = event.currentTarget; const fallback = image?.originalImageUrl; if (fallback && element.dataset.originalFallback !== "used") { element.dataset.originalFallback = "used"; element.src = fallback; return; } element.style.display = "none"; }} className="max-h-96 w-full rounded-lg border border-border object-contain" /></a>}{image && image.license && <span className="mt-1 block text-xs text-muted-foreground"><a href={image.url} target="_blank" rel="noopener noreferrer nofollow">Wikimedia Commons</a> · {image.license}</span>}</span>;
           },
           a: ({ href, children }) => (
             <a href={href} target="_blank" rel="noopener noreferrer nofollow">
