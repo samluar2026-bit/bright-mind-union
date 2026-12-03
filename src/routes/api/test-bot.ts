@@ -15,6 +15,8 @@ const ChatRequest = z.object({
     content: z.string().max(30000),
   })).min(1).max(40),
   model: z.string().max(120).default("auto"),
+}).refine((value) => value.messages.reduce((total, message) => total + message.content.length, 0) <= 80000, {
+  message: "El historial de prueba es demasiado largo. Empieza una conversación nueva.",
 });
 const isLinuxRequest = (request: Request) => {
   const ua = request.headers.get("user-agent") ?? "";
