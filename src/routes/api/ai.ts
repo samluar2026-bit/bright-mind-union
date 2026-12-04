@@ -250,6 +250,7 @@ export const Route = createFileRoute("/api/ai")({
               let editingReactRequest = false;
               if (creatingReact) systemText += "\n" + REACT_WEB_INSTRUCTIONS;
               let videoAnalysisSelected = false;
+              let creatingMusic = false;
               if (body.mode === "chat" && !body.call && !body.resumePartial && isVideoRequest) {
                 const choice = await decideMedia({
                   apiKey,
@@ -277,7 +278,11 @@ export const Route = createFileRoute("/api/ai")({
                 const choice = await decideMedia({ apiKey, chain, question: lastUser?.content ?? question, conversationContext: body.messages.slice(-10, -1).map((m) => `${m.role}: ${m.content.slice(0, 1200)}`).join("\n"), webSearch: body.webSearch, hasAttachedImage: images.length > 0, hasExistingReact, signal: request.signal, emit });
                 mediaUsage = choice.usage ?? mediaUsage;
                 const decision = choice.decision;
-                if (decision.action === "create_react" || decision.action === "edit_react") {
+                if (decision.action === "create_music") {
+                  creatingMusic = true;
+                  if (decision.explanation) emit({ type: "reasoning", text: decision.explanation + "\\n" });
+                  systemText += "\\n\nCOMPOSICIÓN MUSICAL SOLICITADA: entrega una composición original y reproducible en un único bloque bright-music con JSON válido y exactamente estas claves: title, style, bpm, notes, chords, lyrics. bpm entre 70 y 140; notes: 24-48 notas en notación C4, D4, F#4, Bb3; chords: 6-12 arrays de exactamente 3 notas válidas; lyrics: 4-8 líneas originales en el idioma del usuario. La melodía, armonía, ritmo y letra deben reflejar la intención y el contexto de la petición. No respondas con instrucciones, ejemplos ni solo una letra.\\n";
+                } else if (decision.action === "create_react" || decision.action === "edit_react") {
                   creatingReact = true;
                   let editingReact = decision.action === "edit_react" && hasExistingReact;
                   editingReactRequest = editingReact;
@@ -406,28 +411,31 @@ export const Route = createFileRoute("/api/ai")({
                 emit({ type: "status", state: "generating" });
               }
               if (!result) return;
-              const musicRequest = body.mode === "chat" && !images.length && !search &&
-                /\b(?:genera|generar|gen[eé]rame|crea|crear|comp[oó]n|comp[oó]nme|produce|producir|haz|hacer)\b.{0,70}\b(?:m[uú]sica|canci[oó]n|melod[ií]a|pista)\b|\b(?:m[uú]sica|canci[oó]n|melod[ií]a|pista)\b.{0,70}\b(?:genera|generar|crea|crear|comp[oó]n|produce|haz)\b/i.test(question);
-              if (musicRequest && result.ok && !/```bright-music\b/i.test(result.text)) {
-                emit({ type: "step", id: "music-recovery", kind: "agent", label: "Preparando la composición musical", state: "run" });
-                const recovery = await runEngine({
-                  apiKey, chain,
-                  messages: [
-                    { role: "system", content: "Eres un compositor musical. Devuelve ÚNICAMENTE un bloque de código bright-music con un JSON válido y exactamente estas claves: title, style, bpm, notes, chords, lyrics. bpm entre 70 y 140; notes: 24-48 notas en notación C4, D4, F#4, Bb3; chords: 6-12 arrays de exactamente 3 notas; lyrics: 4-8 líneas originales en el idioma del usuario. No expliques, no des ejemplos ni describas cómo componer. Crea la música solicitada." },
-                    { role: "user", content: "Petición original: " + question.slice(0, 3000) + "\nRespuesta anterior (no la repitas): " + result.text.slice(0, 1500) + "\nGenera ahora la composición estructurada." }
-                  ],
-                  temperature: 0.5, search: false, signal: request.signal, emit: () => {},
-                });
-                const recoveredBlock = recovery.ok ? /```bright-music\s*[\s\S]*?```/i.exec(recovery.text) : null;
-                if (recoveredBlock) {
-                  result = { ...result, text: result.text + "\n\n" + recoveredBlock[0], usage: { in: (result.usage?.in ?? 0) + (recovery.usage?.in ?? 0), out: (result.usage?.out ?? 0) + (recovery.usage?.out ?? 0) } };
-                  emit({ type: "delta", text: "\n\n" + recoveredBlock[0] });
-                  emit({ type: "step", id: "music-recovery", kind: "agent", label: "Composición musical preparada", state: "ok" });
-                } else {
-                  const notice = "\n\nNo pude preparar el audio musical en este intento. La respuesta anterior no contiene una composición reproducible. Puedes volver a pedir que genere la música.";
-                  result = { ...result, text: result.text + notice, usage: { in: (result.usage?.in ?? 0) + (recovery.usage?.in ?? 0), out: (result.usage?.out ?? 0) + (recovery.usage?.out ?? 0) } };
-                  emit({ type: "delta", text: notice });
-                  emit({ type: "step", id: "music-recovery", kind: "agent", label: "No se pudo preparar la composición", state: "fail" });
+              if (creatingMusic && result.ok) {
+                const { parseMusicBlock } = await import("@/lib/browser-music");
+                const parsedMusic = parseMusicBlock(result.text);
+                if (!parsedMusic.music) {
+                  emit({ type: "step", id: "music-recovery", kind: "agent", label: "Preparando la composición musical", state: "run" });
+                  const recovery = await runEngine({
+                    apiKey, chain,
+                    messages: [
+                      { role: "system", content: "Eres un compositor musical. Devuelve ÚNICAMENTE un bloque de código bright-music con un JSON válido y exactamente estas claves: title, style, bpm, notes, chords, lyrics. bpm entre 70 y 140; notes: 24-48 notas en notación C4, D4, F#4, Bb3; chords: 6-12 arrays de exactamente 3 notas; lyrics: 4-8 líneas originales en el idioma del usuario. No expliques, no des ejemplos ni describas cómo componer. Crea una composición reproducible que cumpla la petición original." },
+                      { role: "user", content: "Petición original y contexto: " + question.slice(0, 3000) + "\\nRespuesta anterior (úsala para conservar el estilo, no la repitas): " + result.text.slice(0, 1500) + "\\nGenera ahora la composición estructurada." }
+                    ],
+                    temperature: 0.5, search: false, signal: request.signal, emit: () => {},
+                  });
+                  const recoveredBlock = recovery.ok ? /\\x60\\x60\\x60bright-music\\s*[\\s\\S]*?\\x60\\x60\\x60/i.exec(recovery.text) : null;
+                  const recoveredValid = recoveredBlock && parseMusicBlock(recoveredBlock[0]).music;
+                  if (recoveredBlock && recoveredValid) {
+                    result = { ...result, text: result.text + "\\n\\n" + recoveredBlock[0], usage: { in: (result.usage?.in ?? 0) + (recovery.usage?.in ?? 0), out: (result.usage?.out ?? 0) + (recovery.usage?.out ?? 0) } };
+                    emit({ type: "delta", text: "\\n\\n" + recoveredBlock[0] });
+                    emit({ type: "step", id: "music-recovery", kind: "agent", label: "Composición musical preparada", state: "ok" });
+                  } else {
+                    const notice = "\\n\\nNo pude preparar una composición reproducible en este intento. Puedes volver a intentarlo.";
+                    result = { ...result, text: result.text + notice, usage: { in: (result.usage?.in ?? 0) + (recovery.usage?.in ?? 0), out: (result.usage?.out ?? 0) + (recovery.usage?.out ?? 0) } };
+                    emit({ type: "delta", text: notice });
+                    emit({ type: "step", id: "music-recovery", kind: "agent", label: "No se pudo preparar la composición", state: "fail" });
+                  }
                 }
               }
               if (videoAnalysisSelected && result.error !== "paused" && result.error !== "aborted") {
