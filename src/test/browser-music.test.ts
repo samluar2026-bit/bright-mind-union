@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseMusicBlock, parseStoredMusic, visibleMusicText } from "@/lib/browser-music";
-import { MEDIA_DECISION_PROMPT } from "@/lib/server/chat-media.server";
+import { MEDIA_DECISION_PROMPT, parseMediaDecision } from "@/lib/server/chat-media.server";
 
 const music = {
   title: "Camino de luz",
@@ -15,6 +15,11 @@ const music = {
 };
 
 describe("browser music composition", () => {
+  it("accepts a semantic music decision when optional router fields are omitted", () => {
+    expect(parseMediaDecision('```json\n{"action":"create_music","explanation":"Prepararé una composición"}\n```')).toEqual({
+      action: "create_music", query: "", count: 1, explanation: "Prepararé una composición",
+    });
+  });
   it("uses semantic intent and conversation context rather than keyword matching", () => {
     expect(MEDIA_DECISION_PROMPT).toContain("intención semántica");
     expect(MEDIA_DECISION_PROMPT).toContain("No dependas de palabras clave");
@@ -40,8 +45,8 @@ describe("browser music composition", () => {
 
   it("uses a later repaired composition when an earlier music block is malformed", () => {
     const fence = String.fromCharCode(96).repeat(3);
-    const raw = "Primera respuesta.\\n" + fence + "bright-music\\n{ inválido }\\n" + fence +
-      "\\n" + fence + "bright-music\\n" + JSON.stringify(music) + "\\n" + fence;
+    const raw = "Primera respuesta.\n" + fence + "bright-music\n{ inválido }\n" + fence +
+      "\n" + fence + "bright-music\n" + JSON.stringify(music) + "\n" + fence;
     const parsed = parseMusicBlock(raw);
     expect(parsed.music).toEqual(music);
     expect(parsed.text).toContain("Primera respuesta.");
