@@ -523,7 +523,7 @@ export function ChatPage() {
               <div className="relative min-w-0 flex-1">
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words px-1 py-2.5 text-sm leading-5 text-foreground"
+                  className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words px-1 py-2.5 text-base leading-6 text-foreground md:text-sm md:leading-5"
                 >
                   {Array.from(input).map((char, index) => (
                     char === "\n"
