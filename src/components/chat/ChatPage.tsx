@@ -17,6 +17,8 @@ import { CallOverlay } from "@/components/chat/CallOverlay";
 import { chooseSpanishVoice } from "@/lib/browser-voice";
 import { ACCEPT, docsFor, fileToAttachment, imageDataUrl, storable, uploadImage, videoToAttachment, type Attachment, type ImageAtt } from "@/lib/chat-files";
 import { Markdown } from "@/components/common/Markdown";
+import { MusicCard } from "@/components/chat/MusicCard";
+import { parseMusicBlock, parseStoredMusic, visibleMusicText, type MusicSpec } from "@/lib/browser-music";
 import { Logo, LogoMark } from "@/components/brand/Logo";
 
 const BRAND_MODEL = "Bright 1.0";
@@ -47,6 +49,7 @@ type ChatMsg = {
   steps?: Step[];
   thoughtMs?: number | null;
   model?: string | null;
+  music?: MusicSpec;
   pending?: boolean;
   status?: AiStatus | undefined;
   statusDetail?: string | undefined;
@@ -125,18 +128,23 @@ export function ChatPage() {
       if (cancelled) return;
       if (error) return toast.error("No se pudieron cargar los mensajes.");
       setMsgs(
-        data.map((m) => ({
-          id: m.id,
-          saved: true,
-          role: m.role === "assistant" ? "assistant" : "user",
-          content: m.content,
-          attachments: (Array.isArray(m.attachments) ? m.attachments : []) as unknown as Attachment[],
-          sources: (Array.isArray(m.sources) ? m.sources : []) as unknown as Source[],
-          reasoning: m.reasoning ?? "",
-          steps: (Array.isArray(m.steps) ? m.steps : []) as unknown as Step[],
-          thoughtMs: m.thought_ms,
-          model: m.model,
-        })),
+        data.map((m) => {
+          const storedAttachments = Array.isArray(m.attachments) ? m.attachments : [];
+          const musicEntry = storedAttachments.find((item) => (item as { kind?: string } | null)?.kind === "music");
+          return {
+            id: m.id,
+            saved: true,
+            role: m.role === "assistant" ? "assistant" : "user",
+            content: m.content,
+            attachments: storedAttachments.filter((item) => (item as { kind?: string } | null)?.kind !== "music") as unknown as Attachment[],
+            music: parseStoredMusic(musicEntry),
+            sources: (Array.isArray(m.sources) ? m.sources : []) as unknown as Source[],
+            reasoning: m.reasoning ?? "",
+            steps: (Array.isArray(m.steps) ? m.steps : []) as unknown as Step[],
+            thoughtMs: m.thought_ms,
+            model: m.model,
+          };
+        }),
       );
       stickRef.current = true;
     })();
@@ -168,6 +176,7 @@ export function ChatPage() {
       abortRef.current = ctrl;
 
       let streamed = "";
+      let music: MusicSpec | undefined;
       let model: string | undefined;
       let sources: Source[] = [];
       let failed: string | undefined;
@@ -209,7 +218,7 @@ export function ChatPage() {
                 patchMsg(tempId, { thoughtMs });
               }
               streamed += d;
-              patchMsg(tempId, (m) => ({ content: m.content + d }));
+              patchMsg(tempId, { content: visibleMusicText(streamed) });
             },
             onStatus: (s, info) => patchMsg(tempId, { status: s, statusDetail: info?.detail }),
             onModel: (mo) => patchMsg(tempId, { model: mo }),
@@ -223,6 +232,10 @@ export function ChatPage() {
           ctrl.signal,
         );
         streamed = res.text || streamed;
+        const parsedMusic = parseMusicBlock(streamed);
+        streamed = parsedMusic.text;
+        music = parsedMusic.music;
+        patchMsg(tempId, { content: cleanCitations(streamed), music });
         model = res.model;
         sources = res.sources;
       } catch (e) {
@@ -238,10 +251,10 @@ export function ChatPage() {
       } else if (streamed) {
         const { data, error } = await supabase
           .from("messages")
-          .insert({ conversation_id: convId, role: "assistant", content: cleanCitations(streamed), model: model ?? null, sources: sources as unknown as NonNullable<Json>, reasoning, steps: steps as unknown as NonNullable<Json>, thought_ms: thoughtMs })
+          .insert({ conversation_id: convId, role: "assistant", content: cleanCitations(streamed), attachments: (music ? [{ kind: "music", ...music }] : []) as unknown as NonNullable<Json>, model: model ?? null, sources: sources as unknown as NonNullable<Json>, reasoning, steps: steps as unknown as NonNullable<Json>, thought_ms: thoughtMs })
           .select("id")
           .single();
-        patchMsg(tempId, { id: data?.id ?? tempId, saved: !error, pending: false, status: "done", error: failed });
+        patchMsg(tempId, { id: data?.id ?? tempId, saved: !error, pending: false, status: "done", error: failed, music });
         await supabase.from("conversations").update({ updated_at: new Date().toISOString(), model: model ?? null }).eq("id", convId);
       } else {
         // Cancelled before any text
@@ -782,6 +795,7 @@ function MessageRow({ msg, canRegenerate, canEdit, onRegenerate, onEdit }: { msg
         ) : (
           <div className="text-[17px] leading-relaxed">
             <Markdown sources={msg.sources}>{cleanCitations(msg.content)}</Markdown>
+            {msg.music && <MusicCard spec={msg.music} />}
             {msg.pending && msg.status && msg.status !== "generating" && (
               <p className="mt-1 flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" /> {statusLabel(msg.status, { detail: msg.statusDetail })}</p>
             )}
