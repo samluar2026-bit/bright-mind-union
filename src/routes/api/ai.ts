@@ -424,9 +424,7 @@ export const Route = createFileRoute("/api/ai")({
                     ],
                     temperature: 0.5, search: false, signal: request.signal, emit: () => {},
                   });
-                  const fence = String.fromCharCode(96).repeat(3);
-                  const recoveredPattern = new RegExp(fence + "bright-music\\\\s*([\\\\s\\\\S]*?)" + fence, "i");
-                  const recoveredBlock = recovery.ok ? recoveredPattern.exec(recovery.text) : null;
+                  const recoveredBlock = recovery.ok ? /\x60\x60\x60bright-music\s*[\s\S]*?\x60\x60\x60/i.exec(recovery.text) : null;
                   const recoveredValid = recoveredBlock && parseMusicBlock(recoveredBlock[0]).music;
                   if (recoveredBlock && recoveredValid) {
                     result = { ...result, text: result.text + "\n\n" + recoveredBlock[0], usage: { in: (result.usage?.in ?? 0) + (recovery.usage?.in ?? 0), out: (result.usage?.out ?? 0) + (recovery.usage?.out ?? 0) } };
