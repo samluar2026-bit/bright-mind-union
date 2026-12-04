@@ -1,28 +1,72 @@
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Mic, MicOff, PhoneOff } from "lucide-react";
+import { Coins, Loader2, Mic, MicOff, PhoneOff } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { LogoMark } from "@/components/brand/Logo";
 import { supabase } from "@/integrations/supabase/client";
 import { streamAi, type AiRequest } from "@/lib/ai-client";
-import { cancelSpanishSpeech, speakSpanish, unlockSpeech } from "@/lib/browser-voice";
 import { cn } from "@/lib/utils";
 
-type State = "idle" | "listening" | "thinking" | "speaking" | "waiting";
+type State = "idle" | "listening" | "thinking" | "speaking" | "waiting" | "exhausted";
+const CALL_VOICE_CREDITS = 5;
 
 /** A call owns its audio and cancellation lifecycle, separate from the text conversation. */
 export function CallOverlay({ onClose }: { onClose: () => void }) {
   const [state, setState] = useState<State>("idle");
   const [errorMessage, setErrorMessage] = useState("");
+  const [credits, setCredits] = useState(CALL_VOICE_CREDITS);
+  const remainingCredits = useRef(CALL_VOICE_CREDITS);
   const active = useRef(true);
   const muted = useRef(true);
   const recorder = useRef<MediaRecorder | null>(null);
   const media = useRef<MediaStream | null>(null);
   const audio = useRef<AudioContext | null>(null);
+  const playbackContext = useRef<AudioContext | null>(null);
+  const playbackSource = useRef<AudioBufferSourceNode | null>(null);
   const frame = useRef<number | null>(null);
   const abort = useRef(new AbortController());
   const history = useRef<NonNullable<AiRequest["messages"]>>([]);
   const restart = useRef<() => Promise<void>>(async () => {});
+
+  const stopPlayback = () => {
+    const source = playbackSource.current;
+    playbackSource.current = null;
+    if (source) {
+      source.onended = null;
+      try { source.stop(); } catch { /* already stopped */ }
+      source.disconnect();
+    }
+  };
+
+  const endSilently = () => {
+    if (!active.current) return;
+    active.current = false;
+    muted.current = true;
+    abort.current.abort();
+    if (recorder.current?.state === "recording") recorder.current.stop();
+    clearCapture();
+    stopPlayback();
+    onClose();
+  };
+
+  const playGeneratedAudio = async (blob: Blob) => {
+    const context = playbackContext.current;
+    if (!context) throw new Error("Audio playback is unavailable.");
+    await context.resume();
+    const buffer = await context.decodeAudioData(await blob.arrayBuffer());
+    if (!active.current || abort.current.signal.aborted) return;
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(context.destination);
+    playbackSource.current = source;
+    await new Promise<void>((resolve, reject) => {
+      source.onended = () => {
+        if (playbackSource.current === source) playbackSource.current = null;
+        resolve();
+      };
+      try { source.start(0); } catch (error) { reject(error); }
+    });
+  };
 
   const clearCapture = () => {
     if (frame.current !== null) window.clearInterval(frame.current);
@@ -41,14 +85,20 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
       abort.current.abort();
       if (recorder.current?.state === "recording") recorder.current.stop();
       clearCapture();
-      cancelSpanishSpeech();
+      stopPlayback();
+      void playbackContext.current?.close();
+      playbackContext.current = null;
     };
   }, []);
 
   const resume = () => {
     if (!active.current) return;
     if (muted.current) setState("idle");
-    else void restart.current();
+    else if (remainingCredits.current <= 0) {
+      muted.current = true;
+      clearCapture();
+      setState("exhausted");
+    } else void restart.current();
   };
 
   const respond = async (blob: Blob) => {
@@ -56,32 +106,23 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
     setErrorMessage("");
     setState("thinking");
     try {
-      let text = "";
-      while (active.current && !abort.current.signal.aborted) {
-        const { data } = await supabase.auth.getSession();
-        if (!data.session) throw new Error("Inicia sesión para llamar.");
-        const form = new FormData();
-        form.append("audio", blob, "llamada.webm");
-        form.append("language", "es");
-        const response = await fetch("/api/transcribe", { method: "POST", headers: { Authorization: `Bearer ${data.session.access_token}` }, body: form, signal: abort.current.signal });
-        if (response.status === 429 || response.status >= 500) {
-          const failure = await response.json().catch(() => ({})) as { message?: string };
-          setErrorMessage(failure.message ?? `Groq no pudo transcribir el audio (HTTP ${response.status}).`);
-          setState("waiting");
-          await new Promise<void>((resolve) => {
-            const timer = setTimeout(resolve, 10_000);
-            abort.current.signal.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
-          });
-          continue;
-        }
-        const result = await response.json() as { text?: string; message?: string };
-        if (!response.ok) throw new Error(result.message ?? "No pude escuchar el audio.");
-        setErrorMessage("");
-        text = result.text?.trim() ?? "";
-        break;
-      }
-      if (!active.current) return;
+      const { data } = await supabase.auth.getSession();
+      if (!data.session) { endSilently(); return; }
+      const form = new FormData();
+      form.append("audio", blob, "llamada.webm");
+      form.append("language", "es");
+      const response = await fetch("/api/transcribe", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${data.session.access_token}` },
+        body: form,
+        signal: abort.current.signal,
+      });
+      if (!response.ok) { endSilently(); return; }
+      const result = await response.json() as { text?: string };
+      const text = result.text?.trim() ?? "";
+      if (!active.current || abort.current.signal.aborted) return;
       if (!text) { resume(); return; }
+
       setState("thinking");
       history.current.push({ role: "user", content: text });
       const answer = await streamAi({ mode: "chat", call: true, messages: history.current.slice(-20), language: "español", webSearch: false }, {
@@ -89,29 +130,35 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
         onStatus: (status) => { if (active.current) setState(status === "waiting" || status === "switching" ? "waiting" : "thinking"); },
       }, abort.current.signal);
       if (!active.current || abort.current.signal.aborted) return;
-      history.current.push({ role: "assistant", content: answer.text });
-      setState("speaking");
-      speakSpanish(answer.text, resume, () => {
-        if (!active.current) return;
-        muted.current = true;
-        setState("idle");
-        const reason = "Chrome no pudo reproducir la respuesta con la voz del navegador.";
-        setErrorMessage(reason);
-        toast.error(reason);
+      if (!answer.text.trim() || remainingCredits.current <= 0) { resume(); return; }
+
+      const speechResponse = await fetch("/api/speech", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${data.session.access_token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ text: answer.text }),
+        signal: abort.current.signal,
       });
-    } catch (error) {
+      if (!speechResponse.ok) { endSilently(); return; }
+      const audioBlob = await speechResponse.blob();
+      if (!audioBlob.size || !audioBlob.type.startsWith("audio/")) { endSilently(); return; }
       if (!active.current || abort.current.signal.aborted) return;
-      muted.current = true;
-      setState("idle");
-      const reason = error instanceof Error ? error.message : "No se pudo completar la llamada.";
-      setErrorMessage(reason);
-      toast.error(reason);
+
+      history.current.push({ role: "assistant", content: answer.text });
+      const nextCredits = Math.max(0, remainingCredits.current - 1);
+      remainingCredits.current = nextCredits;
+      setCredits(nextCredits);
+      setState("speaking");
+      await playGeneratedAudio(audioBlob);
+      if (active.current && !abort.current.signal.aborted) resume();
+    } catch {
+      if (!active.current || abort.current.signal.aborted) return;
+      endSilently();
     }
   };
 
   const start = async () => {
     if (!active.current || muted.current) return;
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined" || !window.speechSynthesis) {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined" || typeof AudioContext === "undefined") {
       muted.current = true;
       const reason = "Este navegador no permite llamadas con voz.";
       setErrorMessage(reason);
@@ -120,6 +167,8 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
       return;
     }
     try {
+      playbackContext.current ??= new AudioContext();
+      await playbackContext.current.resume();
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
       if (!active.current || muted.current) { stream.getTracks().forEach((track) => track.stop()); return; }
       media.current = stream;
@@ -191,28 +240,35 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
     if (state === "listening") {
       // In call mode, pressing the mic button means "I finished speaking":
       // stop the recording and send it for transcription, not discard it.
-      unlockSpeech();
       if (frame.current !== null) window.clearInterval(frame.current);
       frame.current = null;
       if (recorder.current?.state === "recording") recorder.current.stop();
       setState("thinking");
-    } else if (state === "idle") {
-      unlockSpeech();
+    } else if (state === "idle" && remainingCredits.current > 0) {
       muted.current = false;
       void start();
     }
   };
-  const labels: Record<State, string> = { idle: "Micrófono apagado", listening: "Te escucho…", thinking: "Preparando la respuesta…", speaking: "Bright está hablando…", waiting: "Conectando…" };
+  const labels: Record<State, string> = { idle: "Micrófono apagado", listening: "Te escucho…", thinking: "Preparando la respuesta…", speaking: "Bright está hablando…", waiting: "Conectando…", exhausted: "Créditos de voz agotados" };
   return (
     <div role="dialog" aria-modal="true" aria-label="Llamada con Bright" className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-background px-6">
       <p className="absolute top-8 font-display text-lg font-semibold">Bright 1.0</p>
+      <div className="absolute right-5 top-5 z-10 w-36 rounded-xl border bg-background/90 p-3 shadow-sm">
+        <div className="mb-2 flex items-center justify-between text-xs font-medium">
+          <span className="flex items-center gap-1.5"><Coins className="h-3.5 w-3.5 text-primary" /> Créditos</span>
+          <span className="tabular-nums">{credits}/{CALL_VOICE_CREDITS}</span>
+        </div>
+        <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+          <div className="h-full rounded-full bg-primary transition-all duration-300" style={{ width: `${(credits / CALL_VOICE_CREDITS) * 100}%` }} />
+        </div>
+      </div>
       {errorMessage && <div role="alert" className="absolute top-16 z-10 mx-4 max-w-xl rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-2 text-center text-sm text-destructive">{errorMessage}</div>}
       <div className={cn("grid h-44 w-44 place-items-center rounded-full border border-primary/25 bg-primary/10 shadow-glow", state === "speaking" && "motion-safe:animate-pulse")}>
         <LogoMark className="h-28 w-28" animated={state === "speaking"} />
       </div>
       <p role="status" className="mt-8 h-6 text-center text-sm text-muted-foreground">{labels[state]}</p>
       <div className="mt-10 flex gap-6">
-        <Button variant={state === "listening" ? "brand" : "secondary"} size="icon" className="h-14 w-14 rounded-full" onClick={toggle} disabled={state !== "idle" && state !== "listening"} aria-label={state === "listening" ? "Terminar de hablar y enviar audio" : "Encender micrófono"} title={state === "listening" ? "Terminar de hablar y enviar audio" : "Encender micrófono"}>
+        <Button variant={state === "listening" ? "brand" : "secondary"} size="icon" className="h-14 w-14 rounded-full" onClick={toggle} disabled={(state !== "idle" && state !== "listening") || credits === 0} aria-label={state === "listening" ? "Terminar de hablar y enviar audio" : "Encender micrófono"} title={state === "listening" ? "Terminar de hablar y enviar audio" : "Encender micrófono"}>
           {state === "thinking" || state === "waiting" ? <Loader2 className="animate-spin" /> : state === "listening" ? <Mic /> : <MicOff />}
         </Button>
         <Button variant="destructive" size="icon" className="h-14 w-14 rounded-full" onClick={onClose} aria-label="Terminar llamada" title="Terminar llamada"><PhoneOff /></Button>
