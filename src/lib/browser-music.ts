@@ -7,7 +7,14 @@ export type MusicSpec = {
   lyrics: string;
 };
 
-const NOTE_PATTERN = /^[A-G](?:#|b)?[2-6]$/;
+const NOTE_PATTERN = /^[A-G](?:#|b)?[2-6]$/i;
+
+function normalizeNote(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const note = value.trim();
+  if (!NOTE_PATTERN.test(note)) return undefined;
+  return note[0]!.toUpperCase() + note.slice(1, -1).replace("B", "b") + note.slice(-1);
+}
 const MUSIC_MARKER = String.fromCharCode(96).repeat(3) + "bright-music";
 
 export function parseStoredMusic(value: unknown): MusicSpec | undefined {
@@ -22,11 +29,11 @@ function normalizeMusicSpec(value: unknown): MusicSpec | undefined {
   const title = typeof data.title === "string" ? data.title.trim().slice(0, 90) : "";
   const style = typeof data.style === "string" ? data.style.trim().slice(0, 100) : "";
   const bpm = Number(data.bpm);
-  const notes = Array.isArray(data.notes) ? data.notes.filter((note): note is string => typeof note === "string" && NOTE_PATTERN.test(note)).slice(0, 48) : [];
+  const notes = Array.isArray(data.notes) ? data.notes.map(normalizeNote).filter((note): note is string => Boolean(note)).slice(0, 48) : [];
   const chords = Array.isArray(data.chords)
-    ? data.chords.slice(0, 12).map((chord) => Array.isArray(chord) ? chord.filter((note): note is string => typeof note === "string" && NOTE_PATTERN.test(note)).slice(0, 4) : []).filter((chord) => chord.length >= 2)
+    ? data.chords.slice(0, 12).map((chord) => Array.isArray(chord) ? chord.map(normalizeNote).filter((note): note is string => Boolean(note)).slice(0, 4) : []).filter((chord) => chord.length >= 2)
     : [];
-  const lyrics = typeof data.lyrics === "string" ? data.lyrics.trim().slice(0, 900) : "";
+  const lyrics = (typeof data.lyrics === "string" ? data.lyrics : Array.isArray(data.lyrics) ? data.lyrics.filter((line): line is string => typeof line === "string").join("\\n") : "").trim().slice(0, 900);
   if (!title || !style || !Number.isFinite(bpm) || bpm < 60 || bpm > 160 || notes.length < 8 || chords.length < 2 || !lyrics) return undefined;
   return { title, style, bpm: Math.round(bpm), notes, chords, lyrics };
 }
