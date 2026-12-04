@@ -105,6 +105,7 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
     if (!active.current || muted.current) return;
     setErrorMessage("");
     setState("thinking");
+    const requestTimeout = window.setTimeout(() => endSilently(), 60_000);
     try {
       const { data } = await supabase.auth.getSession();
       if (!data.session) { endSilently(); return; }
@@ -147,16 +148,19 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
       if (!audioBlob.size || !audioBlob.type.startsWith("audio/")) { endSilently(); return; }
       if (!active.current || abort.current.signal.aborted) return;
 
+      setState("speaking");
+      await playGeneratedAudio(audioBlob);
+      if (!active.current || abort.current.signal.aborted) return;
       history.current.push({ role: "assistant", content: answer.text });
       const nextCredits = Math.max(0, remainingCredits.current - 1);
       remainingCredits.current = nextCredits;
       setCredits(nextCredits);
-      setState("speaking");
-      await playGeneratedAudio(audioBlob);
       if (active.current && !abort.current.signal.aborted) resume();
     } catch {
       if (!active.current || abort.current.signal.aborted) return;
       endSilently();
+    } finally {
+      window.clearTimeout(requestTimeout);
     }
   };
 
