@@ -571,8 +571,10 @@ export const Route = createFileRoute("/api/ai")({
               if (result.ok) {
                 await recordUsage({ user_id: userId, kind, provider: "groq", model: result.model, tool_slug: tool?.slug ?? null, tokens_in: result.usage?.in ?? 0, tokens_out: result.usage?.out ?? 0 });
               } else if (result.error && result.error !== "paused" && result.error !== "aborted") {
-                const [code, ...rest] = result.error.split(":");
-                emit({ type: "error", code, message: rest.join(":") || "No se pudo completar la respuesta." });
+                if (!creatingMusic) {
+                  const [code, ...rest] = result.error.split(":");
+                  emit({ type: "error", code, message: rest.join(":") || "No se pudo completar la respuesta." });
+                }
                 await recordUsage({ user_id: userId, kind, provider: "groq", model: chain[0], tool_slug: tool?.slug ?? null, status: "error", error: result.error.slice(0, 500) });
               }
             } catch (e) {
