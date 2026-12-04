@@ -18,6 +18,7 @@ import { SiteHeader } from "@/components/layout/SiteHeader";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { WelcomeScreen } from "@/components/common/WelcomeScreen";
 import { GeoCountryGate } from "@/components/common/GeoCountryGate";
+import { ClientErrorMonitor } from "@/components/common/ClientErrorMonitor";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -135,6 +136,7 @@ function RootComponent() {
       <ThemeProvider>
         <AuthProvider>
           <TooltipProvider delayDuration={300}>
+            <ClientErrorMonitor />
             <GeoCountryGate />
             <HeaderGate />
             <main className="min-h-[calc(100dvh-3.5rem)]">
