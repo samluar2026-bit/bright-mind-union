@@ -70,8 +70,8 @@ export function SiteHeader() {
 
         <nav className="hidden items-center gap-1 lg:flex">
           {PUBLIC_NAV.map((n) => (
-            <Link key={n.to} to={n.to} className="rounded-lg px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground" activeProps={{ className: "text-foreground bg-accent/60" }}>
-              {n.label}
+            <Link key={n.to} to={n.to} className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground" activeProps={{ className: "text-foreground bg-accent/60" }}>
+              <n.icon className="h-4 w-4" /> {n.label}
             </Link>
           ))}
         </nav>
