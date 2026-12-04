@@ -53,7 +53,8 @@ function inferReason(message: string): string | undefined {
   if (value.includes("speechsynthesis no está disponible")) return "Este navegador no ofrece la API de síntesis de voz.";
   if (value.includes("mediarecorder") && value.includes("no disponible")) return "Este navegador no ofrece la API necesaria para grabar audio.";
   if (value.includes("no llegó onstart") || value.includes("onstart")) return "El motor de voz no confirmó el inicio de la reproducción.";
-  if (value.includes("voces=0") || value.includes("voces disponibles=0") || value.includes("no se pudieron cargar las voces")) return "El navegador no entregó voces instaladas al sistema de síntesis.";
+  if (value.includes("vocespañol=0") || value.includes("voces español=0")) return "El navegador no está exponiendo ninguna voz española. Aunque haya voces de otros idiomas, la lectura en español puede usar una voz automática o no sonar correctamente; revisa el motor de texto a voz y sus idiomas instalados en Android.";
+  if (value.includes("voces=0") || value.includes("voces disponibles=0") || value.includes("no se pudieron cargar las voces")) return "El navegador todavía no entregó voces al sistema de síntesis.";
   if (value.includes("network")) return "El motor o servicio informó un problema de red.";
   return undefined;
 }
@@ -144,9 +145,10 @@ function runPassiveDiagnostics() {
     recordClientVoiceDiagnostic("El navegador expuso speechSynthesis, pero getVoices() lanzó una excepción.", "warning");
   }
   const spanishVoices = voices.filter((voice) => /^es(?:-|$)/i.test(voice.lang));
+  const voiceLanguages = [...new Set(voices.map((voice) => voice.lang).filter(Boolean))].slice(0, 12).join(",") || "ninguno";
 
   recordClientSystemDiagnostic(
-    `Comprobación automática silenciosa: speechSynthesis=${speechAvailable}; voces=${voices.length}; vocesEspañol=${spanishVoices.length}; MediaRecorder=${mediaRecorderAvailable}; getUserMedia=${microphoneAvailable}; AudioContext=${audioContextAvailable}; conexión=${navigator.onLine ? "online" : "offline"}`,
+    `Comprobación automática silenciosa: speechSynthesis=${speechAvailable}; voces=${voices.length}; vocesEspañol=${spanishVoices.length}; idiomasVoz=${voiceLanguages}; MediaRecorder=${mediaRecorderAvailable}; getUserMedia=${microphoneAvailable}; AudioContext=${audioContextAvailable}; conexión=${navigator.onLine ? "online" : "offline"}`,
     speechAvailable && mediaRecorderAvailable && microphoneAvailable && audioContextAvailable ? "info" : "warning",
   );
 
@@ -159,9 +161,11 @@ function runPassiveDiagnostics() {
   if (speechAvailable && voices.length === 0) {
     const handleVoicesChanged = () => {
       const updated = window.speechSynthesis.getVoices();
+      const spanishCount = updated.filter((voice) => /^es(?:-|$)/i.test(voice.lang)).length;
+      const languages = [...new Set(updated.map((voice) => voice.lang).filter(Boolean))].slice(0, 12).join(",") || "ninguno";
       recordClientVoiceDiagnostic(
-        `Evento voiceschanged: voces=${updated.length}; vocesEspañol=${updated.filter((voice) => /^es(?:-|$)/i.test(voice.lang)).length}`,
-        updated.length ? "info" : "warning",
+        `Evento voiceschanged: voces=${updated.length}; vocesEspañol=${spanishCount}; idiomas=${languages}`,
+        spanishCount ? "info" : "warning",
       );
       if (updated.length) window.speechSynthesis.removeEventListener("voiceschanged", handleVoicesChanged);
     };
