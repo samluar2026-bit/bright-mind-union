@@ -281,6 +281,7 @@ export const Route = createFileRoute("/api/ai")({
                 const decision = choice.decision;
                 if (decision.action === "create_music") {
                   creatingMusic = true;
+                  emit({ type: "step", id: "music-generation", kind: "music", label: "Generando música", state: "run" });
                   if (decision.explanation) emit({ type: "reasoning", text: decision.explanation + "\n" });
                   systemText += "\n\nCOMPOSICIÓN MUSICAL SOLICITADA: tu tarea es CREAR música, no solo conversar sobre música. Debes entregar una composición original y reproducible en un único bloque bright-music con JSON válido y exactamente estas claves: title, style, bpm, notes, chords, lyrics. bpm entre 70 y 140; notes: 24-48 notas en notación C4, D4, F#4, Bb3; chords: 6-12 arrays de exactamente 3 notas válidas; lyrics: 4-8 líneas originales en el idioma del usuario (puedes entregar lyrics como texto con saltos de línea o como lista de líneas). La melodía, armonía, ritmo y letra deben reflejar la intención y el contexto de la petición. No respondas únicamente con texto normal, saludos, explicaciones, una letra suelta, instrucciones o afirmaciones de que solo puedes escribir texto. Aunque la petición sea breve, compón una pieza completa. Si no puedes generar la composición, no finjas haberla creado: explica concretamente el impedimento solo si el flujo te lo solicita.\n";
                 } else if (decision.action === "create_react" || decision.action === "edit_react") {
@@ -442,6 +443,7 @@ export const Route = createFileRoute("/api/ai")({
                 }
                 if (parsedMusic.music) {
                   result = { ...result, ok: true, text: result.text || originalText };
+                  emit({ type: "step", id: "music-generation", kind: "music", label: "Música generada", state: "ok" });
                   emit({ type: "delta", text: result.text });
                 } else if (result.error === "paused" || result.error === "aborted") {
                   // A paused provider chain is resumable, not a completed music failure.
@@ -494,6 +496,7 @@ export const Route = createFileRoute("/api/ai")({
                     // Do not replace an unavailable AI explanation with a misleading canned sentence.
                     emit({ type: "error", code: "music_explanation_unavailable", message: "No se pudo generar una explicación para este fallo." });
                   }
+                  emit({ type: "step", id: "music-generation", kind: "music", label: "No se pudo generar música", state: "fail" });
                   emit({ type: "step", id: "music-recovery", kind: "music", label: "Composición no completada", state: "fail" });
                 }
               }
