@@ -50,7 +50,7 @@ export function parseMusicBlock(raw: string): { text: string; music?: MusicSpec 
   }
   let music: MusicSpec | undefined;
   try {
-    music = normalizeMusicSpec(JSON.parse(match[1]));
+    music = normalizeMusicSpec(JSON.parse(match[1] ?? ""));
   } catch {
     music = undefined;
   }
@@ -61,10 +61,10 @@ function noteFrequency(note: string): number {
   const match = /^([A-G])([#b]?)([2-6])$/.exec(note);
   if (!match) return 440;
   const semitones: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-  let pitch = semitones[match[1]];
-  if (match[2] === "#") pitch += 1;
-  if (match[2] === "b") pitch -= 1;
-  const midi = (Number(match[3]) + 1) * 12 + pitch;
+  let pitch = semitones[match[1] ?? "A"] ?? 9;
+  if ((match[2] ?? "") === "#") pitch += 1;
+  if ((match[2] ?? "") === "b") pitch -= 1;
+  const midi = (Number(match[3] ?? "4") + 1) * 12 + pitch;
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
@@ -124,7 +124,7 @@ function toWav(buffer: AudioBuffer): Blob {
   let offset = 44;
   for (let frame = 0; frame < frames; frame++) {
     for (let channel = 0; channel < channels; channel++) {
-      const sample = Math.max(-1, Math.min(1, channelData[channel][frame]));
+      const sample = Math.max(-1, Math.min(1, channelData[channel]?.[frame] ?? 0));
       view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
       offset += bytesPerSample;
     }
@@ -150,7 +150,8 @@ export async function renderMusicAudio(spec: MusicSpec): Promise<Blob> {
     if (start >= duration) return;
     const noteDuration = Math.min(beat * 3.85, duration - start);
     chord.forEach((note) => scheduleTone(master, note, start, noteDuration, 0.035, "sine", context));
-    scheduleTone(master, chord[0].replace(/[2-6]$/, "2"), start, noteDuration, 0.085, "triangle", context);
+    const root = chord[0];
+    if (root) scheduleTone(master, root.replace(/[2-6]$/, "2"), start, noteDuration, 0.085, "triangle", context);
   });
 
   spec.notes.forEach((note, index) => {
