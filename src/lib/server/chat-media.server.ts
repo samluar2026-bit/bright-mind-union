@@ -20,8 +20,8 @@ La explicación debe ser breve, profesional, clara y natural; nunca describas re
 const Decision = z.object({ action: z.enum(["none", "search_images", "create_image", "edit_image", "analyze_video", "create_react", "edit_react", "create_music"]), query: z.string().max(300).optional().default(""), count: z.number().int().min(1).max(MAX_WEB_IMAGES).optional().default(1), explanation: z.string().max(500).optional().default("") });
 
 export function parseMediaDecision(raw: string) {
-  const cleaned = raw.replace(/^\\s*```(?:json)?\\s*/i, "").replace(/\\s*```\\s*$/, "").trim();
-  const candidates = [cleaned, cleaned.match(/\\{[\\s\\S]*\\}/)?.[0]].filter((value): value is string => Boolean(value));
+  const cleaned = raw.replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "").trim();
+  const candidates = [cleaned, cleaned.match(/\{[\s\S]*\}/)?.[0]].filter((value): value is string => Boolean(value));
   for (const candidate of candidates) {
     try {
       return Decision.parse(JSON.parse(candidate));
