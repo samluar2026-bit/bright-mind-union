@@ -49,6 +49,28 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
     onClose();
   };
 
+  const showCallError = (message: string) => {
+    if (!active.current) return;
+    muted.current = true;
+    abort.current.abort();
+    abort.current = new AbortController();
+    if (recorder.current?.state === "recording") recorder.current.stop();
+    clearCapture();
+    stopPlayback();
+    setErrorMessage(message);
+    setState("idle");
+    toast.error(message);
+  };
+
+  const responseError = async (response: Response, stage: string) => {
+    let detail = "";
+    try {
+      const payload = await response.clone().json() as { message?: string; error?: string };
+      detail = payload.message?.trim() || payload.error?.trim() || "";
+    } catch { /* response may not be JSON */ }
+    return `${stage}: HTTP ${response.status}${detail ? ` · ${detail.slice(0, 180)}` : ""}`;
+  };
+
   const playGeneratedAudio = async (blob: Blob) => {
     const context = playbackContext.current;
     if (!context) throw new Error("Audio playback is unavailable.");
@@ -105,49 +127,55 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
     if (!active.current || muted.current) return;
     setErrorMessage("");
     setState("thinking");
-    const requestTimeout = window.setTimeout(() => endSilently(), 60_000);
+    let stage = "Autenticación";
+    const requestTimeout = window.setTimeout(() => showCallError(`Tiempo agotado durante: ${stage}. Revisa la conexión e inténtalo otra vez.`), 60_000);
     try {
       const { data } = await supabase.auth.getSession();
-      if (!data.session) { endSilently(); return; }
+      if (!data.session) { showCallError("Autenticación: no hay una sesión activa. Vuelve a iniciar sesión."); return; }
       const form = new FormData();
       form.append("audio", blob, "llamada.webm");
       form.append("language", "es");
+      stage = "Transcripción (/api/transcribe)";
       const response = await fetch("/api/transcribe", {
         method: "POST",
         headers: { Authorization: `Bearer ${data.session.access_token}` },
         body: form,
         signal: abort.current.signal,
       });
-      if (!response.ok) { endSilently(); return; }
+      if (!response.ok) { showCallError(await responseError(response, stage)); return; }
       const result = await response.json() as { text?: string };
       const text = result.text?.trim() ?? "";
       if (!active.current || abort.current.signal.aborted) return;
-      if (!text) { resume(); return; }
+      if (!text) { showCallError("Transcripción: el servidor recibió el audio, pero no detectó palabras. Mantén pulsado el micrófono y habla más cerca."); return; }
 
+      stage = "Respuesta de IA (/api/ai)";
       setState("thinking");
       history.current.push({ role: "user", content: text });
       const answer = await streamAi({ mode: "chat", call: true, messages: history.current.slice(-20), language: "español", webSearch: false }, {
         onDelta: () => {},
         onStatus: (status) => {
           if (!active.current) return;
-          if (status === "waiting") { endSilently(); return; }
+          if (status === "waiting") { showCallError("Respuesta de IA: el proveedor no pudo completar la respuesta."); return; }
           setState("thinking");
         },
       }, abort.current.signal);
       if (!active.current || abort.current.signal.aborted) return;
-      if (!answer.text.trim() || remainingCredits.current <= 0) { resume(); return; }
+      if (!answer.text.trim()) { showCallError("Respuesta de IA: llegó una respuesta vacía."); return; }
+      if (remainingCredits.current <= 0) { resume(); return; }
 
+      stage = "Generación de voz (/api/speech)";
       const speechResponse = await fetch("/api/speech", {
         method: "POST",
         headers: { Authorization: `Bearer ${data.session.access_token}`, "Content-Type": "application/json" },
         body: JSON.stringify({ text: answer.text }),
         signal: abort.current.signal,
       });
-      if (!speechResponse.ok) { endSilently(); return; }
+      if (!speechResponse.ok) { showCallError(await responseError(speechResponse, stage)); return; }
       const audioBlob = await speechResponse.blob();
-      if (!audioBlob.size || !audioBlob.type.startsWith("audio/")) { endSilently(); return; }
+      if (!audioBlob.size || !audioBlob.type.startsWith("audio/")) { showCallError("Generación de voz: el servidor respondió, pero no devolvió un archivo de audio válido."); return; }
       if (!active.current || abort.current.signal.aborted) return;
 
+      stage = "Reproducción de audio";
       setState("speaking");
       await playGeneratedAudio(audioBlob);
       if (!active.current || abort.current.signal.aborted) return;
@@ -156,9 +184,10 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
       remainingCredits.current = nextCredits;
       setCredits(nextCredits);
       if (active.current && !abort.current.signal.aborted) resume();
-    } catch {
+    } catch (error) {
       if (!active.current || abort.current.signal.aborted) return;
-      endSilently();
+      const detail = error instanceof Error ? error.message : "Error desconocido";
+      showCallError(`${stage}: ${detail.slice(0, 200)}`);
     } finally {
       window.clearTimeout(requestTimeout);
     }
