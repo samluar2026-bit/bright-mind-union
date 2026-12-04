@@ -238,7 +238,7 @@ export function ChatPage() {
       } else if (streamed) {
         const { data, error } = await supabase
           .from("messages")
-          .insert({ conversation_id: convId, role: "assistant", content: cleanCitations(streamed), model: model ?? null, sources: sources as unknown as Json, reasoning, steps: steps as unknown as Json, thought_ms: thoughtMs })
+          .insert({ conversation_id: convId, role: "assistant", content: cleanCitations(streamed), model: model ?? null, sources: sources as unknown as NonNullable<Json>, reasoning, steps: steps as unknown as NonNullable<Json>, thought_ms: thoughtMs })
           .select("id")
           .single();
         patchMsg(tempId, { id: data?.id ?? tempId, saved: !error, pending: false, status: "done", error: failed });
@@ -279,7 +279,7 @@ export function ChatPage() {
       }));
       const { data: um, error: ue } = await supabase
         .from("messages")
-        .insert({ conversation_id: convId, role: "user", content, attachments: storable(uploaded) as unknown as Json })
+        .insert({ conversation_id: convId, role: "user", content, attachments: storable(uploaded) as unknown as NonNullable<Json> })
         .select("id")
         .single();
       if (ue || !um) throw new Error("No se pudo guardar tu mensaje.");

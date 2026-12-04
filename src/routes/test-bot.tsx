@@ -12,6 +12,10 @@ export const Route = createFileRoute("/test-bot")({
     meta: [
       { title: "TestPower — POWERFUL AI" },
       { name: "description", content: "Sesión aislada de IA para pruebas en Linux." },
+      { property: "og:title", content: "TestPower — POWERFUL AI" },
+      { property: "og:description", content: "Sesión aislada de IA para pruebas en Linux." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: TestBotPage,
@@ -149,6 +153,7 @@ function TestBotPage() {
           await new Promise((resolve) => setTimeout(resolve, 30000));
         }
       }
+      if (!response.body) throw new Error("El servicio no devolvió una respuesta.");
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
@@ -274,7 +279,7 @@ function TestBotPage() {
                   <div className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm ${message.role === "user" ? "bg-primary text-primary-foreground" : "border border-border bg-background/70"}`}>
                     {message.role === "assistant" && <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-neon"><Bot className="h-3.5 w-3.5" /> {botName.trim() || "TestPower"}</div>}
                     <p className="whitespace-pre-wrap">{message.content || (busy && message.role === "assistant" ? responseStatus : "")}</p>
-                    {message.role === "assistant" && message.content.trim() && <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border/60 pt-2"><Button type="button" variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => void shareMessage(message)} disabled={shareBusyId !== null}>{shareBusyId === message.id ? "Creando enlace…" : <><Share2 className="mr-1.5 h-3.5 w-3.5" /> Compartir</>}</Button>{shareUrls[message.id] && <><span className="max-w-48 truncate text-[11px] text-muted-foreground">{shareUrls[message.id]}</span><Button type="button" variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => void navigator.clipboard.writeText(shareUrls[message.id])}><Copy className="mr-1 h-3.5 w-3.5" /> Copiar</Button></>}</div>}
+                    {message.role === "assistant" && message.content.trim() && <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border/60 pt-2"><Button type="button" variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => void shareMessage(message)} disabled={shareBusyId !== null}>{shareBusyId === message.id ? "Creando enlace…" : <><Share2 className="mr-1.5 h-3.5 w-3.5" /> Compartir</>}</Button>{shareUrls[message.id] && <><span className="max-w-48 truncate text-[11px] text-muted-foreground">{shareUrls[message.id]}</span><Button type="button" variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => void navigator.clipboard.writeText(shareUrls[message.id] ?? "")}><Copy className="mr-1 h-3.5 w-3.5" /> Copiar</Button></>}</div>}
                   </div>
                 </div>
               ))}

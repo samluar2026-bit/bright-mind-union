@@ -35,3 +35,4 @@ use the editor.
 - Voice calls own their recorder, cancellation and short in-memory history separately from chat; this avoids publishing voice transcripts and leaking microphone capture across screens.
 - Call responses reuse the authenticated Groq endpoint and speak with browser speech synthesis; this avoids an additional paid voice provider and preserves quota fallback.
 - Gemini (GEMINI_API_KEY, OpenAI-compatible endpoint) is appended silently after all Groq models in `runEngine`; it gets the identical prompt so the persona never changes, and exhaustion keeps the same wait/resume flow.
+- Guest access is a public text-only trial using a CSRF-protected server function and in-memory conversation state; never create anonymous auth accounts or access account data, paid tools or protected routes, so guests remain isolated.

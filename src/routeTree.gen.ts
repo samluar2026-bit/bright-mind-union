@@ -12,7 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
-import { Route as TestBotRouteImport } from './routes/test-bot'
+import { Route as GuestRouteImport } from './routes/guest'
 import { Route as HelpRouteImport } from './routes/help'
 import { Route as ModelsRouteImport } from './routes/models'
 import { Route as PlansRouteImport } from './routes/plans'
@@ -20,6 +20,7 @@ import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as TermsRouteImport } from './routes/terms'
+import { Route as TestBotRouteImport } from './routes/test-bot'
 import { Route as AuthenticatedBillingRouteImport } from './routes/_authenticated/billing'
 import { Route as AuthenticatedChatRouteImport } from './routes/_authenticated/chat'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
@@ -31,10 +32,10 @@ import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedSubscriptionRouteImport } from './routes/_authenticated/subscription'
 import { Route as ApiAiRouteImport } from './routes/api/ai'
 import { Route as ApiGenerateImageRouteImport } from './routes/api/generate-image'
-import { Route as ApiTranscribeRouteImport } from './routes/api/transcribe'
 import { Route as ApiSharedResponseRouteImport } from './routes/api/shared-response'
-import { Route as ShareTokenRouteImport } from './routes/share.$token'
 import { Route as ApiTestBotRouteImport } from './routes/api/test-bot'
+import { Route as ApiTranscribeRouteImport } from './routes/api/transcribe'
+import { Route as ShareTokenRouteImport } from './routes/share.$token'
 import { Route as ToolsIndexRouteImport } from './routes/tools.index'
 import { Route as ToolsSlugRouteImport } from './routes/tools.$slug'
 import { Route as AuthenticatedAdminIndexRouteImport } from './routes/_authenticated/admin.index'
@@ -56,14 +57,14 @@ const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
   id: '/_authenticated',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TestBotRoute = TestBotRouteImport.update({
-  id: '/test-bot',
-  path: '/test-bot',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GuestRoute = GuestRouteImport.update({
+  id: '/guest',
+  path: '/guest',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HelpRoute = HelpRouteImport.update({
@@ -99,6 +100,11 @@ const ResetPasswordRoute = ResetPasswordRouteImport.update({
 const TermsRoute = TermsRouteImport.update({
   id: '/terms',
   path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TestBotRoute = TestBotRouteImport.update({
+  id: '/test-bot',
+  path: '/test-bot',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedBillingRoute = AuthenticatedBillingRouteImport.update({
@@ -158,6 +164,11 @@ const ApiGenerateImageRoute = ApiGenerateImageRouteImport.update({
   path: '/api/generate-image',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiSharedResponseRoute = ApiSharedResponseRouteImport.update({
+  id: '/api/shared-response',
+  path: '/api/shared-response',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiTestBotRoute = ApiTestBotRouteImport.update({
   id: '/api/test-bot',
   path: '/api/test-bot',
@@ -166,11 +177,6 @@ const ApiTestBotRoute = ApiTestBotRouteImport.update({
 const ApiTranscribeRoute = ApiTranscribeRouteImport.update({
   id: '/api/transcribe',
   path: '/api/transcribe',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiSharedResponseRoute = ApiSharedResponseRouteImport.update({
-  id: '/api/shared-response',
-  path: '/api/shared-response',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ShareTokenRoute = ShareTokenRouteImport.update({
@@ -239,7 +245,7 @@ const AuthenticatedChatThreadIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
-  '/test-bot': typeof TestBotRoute
+  '/guest': typeof GuestRoute
   '/help': typeof HelpRoute
   '/models': typeof ModelsRoute
   '/plans': typeof PlansRoute
@@ -247,6 +253,7 @@ export interface FileRoutesByFullPath {
   '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/terms': typeof TermsRoute
+  '/test-bot': typeof TestBotRoute
   '/billing': typeof AuthenticatedBillingRoute
   '/chat': typeof AuthenticatedChatRouteWithChildren
   '/dashboard': typeof AuthenticatedDashboardRoute
@@ -258,9 +265,9 @@ export interface FileRoutesByFullPath {
   '/subscription': typeof AuthenticatedSubscriptionRoute
   '/api/ai': typeof ApiAiRoute
   '/api/generate-image': typeof ApiGenerateImageRoute
-  '/api/transcribe': typeof ApiTranscribeRoute
-  '/api/test-bot': typeof ApiTestBotRoute
   '/api/shared-response': typeof ApiSharedResponseRoute
+  '/api/test-bot': typeof ApiTestBotRoute
+  '/api/transcribe': typeof ApiTranscribeRoute
   '/share/$token': typeof ShareTokenRoute
   '/tools/$slug': typeof ToolsSlugRoute
   '/tools/': typeof ToolsIndexRoute
@@ -277,7 +284,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
-  '/test-bot': typeof TestBotRoute
+  '/guest': typeof GuestRoute
   '/help': typeof HelpRoute
   '/models': typeof ModelsRoute
   '/plans': typeof PlansRoute
@@ -285,6 +292,7 @@ export interface FileRoutesByTo {
   '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/terms': typeof TermsRoute
+  '/test-bot': typeof TestBotRoute
   '/billing': typeof AuthenticatedBillingRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/favorites': typeof AuthenticatedFavoritesRoute
@@ -295,9 +303,9 @@ export interface FileRoutesByTo {
   '/subscription': typeof AuthenticatedSubscriptionRoute
   '/api/ai': typeof ApiAiRoute
   '/api/generate-image': typeof ApiGenerateImageRoute
-  '/api/transcribe': typeof ApiTranscribeRoute
-  '/api/test-bot': typeof ApiTestBotRoute
   '/api/shared-response': typeof ApiSharedResponseRoute
+  '/api/test-bot': typeof ApiTestBotRoute
+  '/api/transcribe': typeof ApiTranscribeRoute
   '/share/$token': typeof ShareTokenRoute
   '/tools/$slug': typeof ToolsSlugRoute
   '/tools': typeof ToolsIndexRoute
@@ -316,7 +324,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
-  '/test-bot': typeof TestBotRoute
+  '/guest': typeof GuestRoute
   '/help': typeof HelpRoute
   '/models': typeof ModelsRoute
   '/plans': typeof PlansRoute
@@ -324,6 +332,7 @@ export interface FileRoutesById {
   '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/terms': typeof TermsRoute
+  '/test-bot': typeof TestBotRoute
   '/_authenticated/billing': typeof AuthenticatedBillingRoute
   '/_authenticated/chat': typeof AuthenticatedChatRouteWithChildren
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
@@ -335,9 +344,9 @@ export interface FileRoutesById {
   '/_authenticated/subscription': typeof AuthenticatedSubscriptionRoute
   '/api/ai': typeof ApiAiRoute
   '/api/generate-image': typeof ApiGenerateImageRoute
-  '/api/transcribe': typeof ApiTranscribeRoute
-  '/api/test-bot': typeof ApiTestBotRoute
   '/api/shared-response': typeof ApiSharedResponseRoute
+  '/api/test-bot': typeof ApiTestBotRoute
+  '/api/transcribe': typeof ApiTranscribeRoute
   '/share/$token': typeof ShareTokenRoute
   '/tools/$slug': typeof ToolsSlugRoute
   '/tools/': typeof ToolsIndexRoute
@@ -356,7 +365,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/auth'
-    | '/test-bot'
+    | '/guest'
     | '/help'
     | '/models'
     | '/plans'
@@ -364,6 +373,7 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/reset-password'
     | '/terms'
+    | '/test-bot'
     | '/billing'
     | '/chat'
     | '/dashboard'
@@ -375,9 +385,9 @@ export interface FileRouteTypes {
     | '/subscription'
     | '/api/ai'
     | '/api/generate-image'
-    | '/api/transcribe'
-    | '/api/test-bot'
     | '/api/shared-response'
+    | '/api/test-bot'
+    | '/api/transcribe'
     | '/share/$token'
     | '/tools/$slug'
     | '/tools/'
@@ -394,6 +404,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/auth'
+    | '/guest'
     | '/help'
     | '/models'
     | '/plans'
@@ -401,6 +412,7 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/reset-password'
     | '/terms'
+    | '/test-bot'
     | '/billing'
     | '/dashboard'
     | '/favorites'
@@ -411,7 +423,10 @@ export interface FileRouteTypes {
     | '/subscription'
     | '/api/ai'
     | '/api/generate-image'
+    | '/api/shared-response'
+    | '/api/test-bot'
     | '/api/transcribe'
+    | '/share/$token'
     | '/tools/$slug'
     | '/tools'
     | '/admin/ads'
@@ -428,7 +443,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_authenticated'
     | '/auth'
-    | '/test-bot'
+    | '/guest'
     | '/help'
     | '/models'
     | '/plans'
@@ -436,6 +451,7 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/reset-password'
     | '/terms'
+    | '/test-bot'
     | '/_authenticated/billing'
     | '/_authenticated/chat'
     | '/_authenticated/dashboard'
@@ -447,9 +463,9 @@ export interface FileRouteTypes {
     | '/_authenticated/subscription'
     | '/api/ai'
     | '/api/generate-image'
-    | '/api/transcribe'
-    | '/api/test-bot'
     | '/api/shared-response'
+    | '/api/test-bot'
+    | '/api/transcribe'
     | '/share/$token'
     | '/tools/$slug'
     | '/tools/'
@@ -468,7 +484,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
-  TestBotRoute: typeof TestBotRoute
+  GuestRoute: typeof GuestRoute
   HelpRoute: typeof HelpRoute
   ModelsRoute: typeof ModelsRoute
   PlansRoute: typeof PlansRoute
@@ -476,11 +492,12 @@ export interface RootRouteChildren {
   PrivacyRoute: typeof PrivacyRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   TermsRoute: typeof TermsRoute
+  TestBotRoute: typeof TestBotRoute
   ApiAiRoute: typeof ApiAiRoute
   ApiGenerateImageRoute: typeof ApiGenerateImageRoute
-  ApiTranscribeRoute: typeof ApiTranscribeRoute
-  ApiTestBotRoute: typeof ApiTestBotRoute
   ApiSharedResponseRoute: typeof ApiSharedResponseRoute
+  ApiTestBotRoute: typeof ApiTestBotRoute
+  ApiTranscribeRoute: typeof ApiTranscribeRoute
   ShareTokenRoute: typeof ShareTokenRoute
   ToolsSlugRoute: typeof ToolsSlugRoute
   ToolsIndexRoute: typeof ToolsIndexRoute
@@ -502,18 +519,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/test-bot': {
-      id: '/test-bot'
-      path: '/test-bot'
-      fullPath: '/test-bot'
-      preLoaderRoute: typeof TestBotRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/auth': {
       id: '/auth'
       path: '/auth'
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/guest': {
+      id: '/guest'
+      path: '/guest'
+      fullPath: '/guest'
+      preLoaderRoute: typeof GuestRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/help': {
@@ -563,6 +580,13 @@ declare module '@tanstack/react-router' {
       path: '/terms'
       fullPath: '/terms'
       preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/test-bot': {
+      id: '/test-bot'
+      path: '/test-bot'
+      fullPath: '/test-bot'
+      preLoaderRoute: typeof TestBotRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated/billing': {
@@ -642,13 +666,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiGenerateImageRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/test-bot': {
-      id: '/api/test-bot'
-      path: '/api/test-bot'
-      fullPath: '/api/test-bot'
-      preLoaderRoute: typeof ApiTestBotRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/shared-response': {
       id: '/api/shared-response'
       path: '/api/shared-response'
@@ -656,11 +673,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSharedResponseRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/share/$token': {
-      id: '/share/$token'
-      path: '/share/$token'
-      fullPath: '/share/$token'
-      preLoaderRoute: typeof ShareTokenRouteImport
+    '/api/test-bot': {
+      id: '/api/test-bot'
+      path: '/api/test-bot'
+      fullPath: '/api/test-bot'
+      preLoaderRoute: typeof ApiTestBotRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/transcribe': {
@@ -668,6 +685,13 @@ declare module '@tanstack/react-router' {
       path: '/api/transcribe'
       fullPath: '/api/transcribe'
       preLoaderRoute: typeof ApiTranscribeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/share/$token': {
+      id: '/share/$token'
+      path: '/share/$token'
+      fullPath: '/share/$token'
+      preLoaderRoute: typeof ShareTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/tools/': {
@@ -808,7 +832,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
-  TestBotRoute: TestBotRoute,
+  GuestRoute: GuestRoute,
   HelpRoute: HelpRoute,
   ModelsRoute: ModelsRoute,
   PlansRoute: PlansRoute,
@@ -816,11 +840,12 @@ const rootRouteChildren: RootRouteChildren = {
   PrivacyRoute: PrivacyRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   TermsRoute: TermsRoute,
+  TestBotRoute: TestBotRoute,
   ApiAiRoute: ApiAiRoute,
   ApiGenerateImageRoute: ApiGenerateImageRoute,
-  ApiTranscribeRoute: ApiTranscribeRoute,
-  ApiTestBotRoute: ApiTestBotRoute,
   ApiSharedResponseRoute: ApiSharedResponseRoute,
+  ApiTestBotRoute: ApiTestBotRoute,
+  ApiTranscribeRoute: ApiTranscribeRoute,
   ShareTokenRoute: ShareTokenRoute,
   ToolsSlugRoute: ToolsSlugRoute,
   ToolsIndexRoute: ToolsIndexRoute,

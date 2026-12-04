@@ -164,7 +164,7 @@ export const Route = createFileRoute("/api/test-bot")({
                   emit: (event) => emit(event),
                 });
                 if (result.ok) {
-                  const usedModel = result.model ?? chain[0];
+                  const usedModel = result.model ?? defaultModel;
                   const measuredInput = result.usage?.in ?? 0;
                   const measuredOutput = result.usage?.out ?? 0;
                   const inputTokens = measuredInput || Math.ceil(messages.reduce((total, message) => total + message.content.length, 0) / 4);

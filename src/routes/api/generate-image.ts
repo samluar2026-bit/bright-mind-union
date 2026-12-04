@@ -25,7 +25,7 @@ export const Route = createFileRoute("/api/generate-image")({
         if (!apiKey) return jsonError(503, "not_configured", "La generación de imágenes necesita configuración.");
         const { generateImage, imageSettings } = await import("@/lib/server/image-gateway.server");
         try {
-          const upstream = await generateImage(apiKey, body.prompt, body.stream, request.signal);
+          const upstream = await generateImage(body.prompt, body.stream, request.signal);
           await recordUsage({ user_id: auth.userId, kind: "image", provider: "lovable-ai", model: imageSettings.model, status: upstream.ok ? "ok" : "error", error: upstream.ok ? null : `HTTP ${upstream.status}` });
           return new Response(upstream.body, {
             status: upstream.status,

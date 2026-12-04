@@ -152,12 +152,12 @@ function RootComponent() {
 function HeaderGate() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   // The chat is a focused, full-screen space without the site menu.
-  if (path.startsWith("/chat")) return null;
+  if (path.startsWith("/chat") || path === "/guest") return null;
   return <SiteHeader />;
 }
 
 function FooterGate() {
   const path = useRouterState({ select: (s) => s.location.pathname });
-  if (path.startsWith("/chat")) return null;
+  if (path.startsWith("/chat") || path === "/guest") return null;
   return <SiteFooter />;
 }

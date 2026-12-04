@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { LovableMark } from "@lovable.dev/cloud-auth-js/react";
-import { Bot, Loader2, MailCheck } from "lucide-react";
+import { Bot, Loader2, MailCheck, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
@@ -131,6 +131,9 @@ function AuthPage() {
                 </Button>
                 <Button type="button" variant="outline" className="h-11 w-full" onClick={() => oauth("lovable")}>
                   <LovableMark /> Continuar con Lovable
+                </Button>
+                <Button asChild variant="glass" className="h-11 w-full">
+                  <Link to="/guest"><UserRound /> Continuar como invitado</Link>
                 </Button>
                 <div className="my-3 flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border" />o con tu correo<span className="h-px flex-1 bg-border" /></div>
               </div>

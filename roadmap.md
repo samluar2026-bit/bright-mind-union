@@ -11,6 +11,7 @@
 - [ ] Fase 9: seguridad, pruebas
 
 ## Estado
+- [ ] Añadir «Continuar como invitado» al inicio de sesión, con chat temporal sin cuenta; explicar que no guarda perfil.
 - [ ] Corregir y verificar fotos de Wikimedia con búsqueda web apagada.
 - [ ] Añadir llamada de voz: micrófono, Groq y respuesta hablada sin transcripción visible.
 - [x] Conectar rescate Gemini (respaldo silencioso tras Groq).
