@@ -92,6 +92,7 @@ export function ChatPage() {
   const [atts, setAtts] = useState<Attachment[]>([]);
   const [reading, setReading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [quotaWarning, setQuotaWarning] = useState(false);
   const [sideOpen, setSideOpen] = useState(false);
   const [callOpen, setCallOpen] = useState(false);
   const [notFound, setNotFound] = useState(false);
@@ -226,6 +227,7 @@ export function ChatPage() {
             },
             onStatus: (s, info) => patchMsg(tempId, { status: s, statusDetail: info?.detail }),
             onModel: (mo) => patchMsg(tempId, { model: mo }),
+            onQuotaWarning: () => setQuotaWarning(true),
             onSources: (s) => patchMsg(tempId, { sources: s }),
             onReasoning: (r) => {
               reasoning += r;
@@ -443,6 +445,13 @@ export function ChatPage() {
             <MessageSquarePlus />
           </Button>
         </div>
+
+        {quotaWarning && (
+          <div role="status" aria-live="polite" className="flex shrink-0 items-start gap-3 border-b border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/70 dark:bg-red-950/50 dark:text-red-200">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+            <p className="min-w-0">¡Oh! Nuestros usuarios reportaron que POWERFUL AI podría estar sin cuota. Las respuestas podrían fallar, mostrar errores, no funcionar o tardar más de lo habitual.</p>
+          </div>
+        )}
 
         <div
           ref={scrollRef}
