@@ -191,6 +191,7 @@ export function startClientErrorCapture() {
     const request = args[0] instanceof Request ? args[0] : null;
     const requestUrl = request?.url ?? String(args[0]);
     const method = (args[1]?.method ?? request?.method ?? "GET").toUpperCase();
+    const requestSignal = args[1]?.signal ?? request?.signal;
     const startedAt = performance.now();
     let response: Response;
     try {
@@ -202,7 +203,7 @@ export function startClientErrorCapture() {
       })();
       if (isSameOrigin) {
         const message = clean(error);
-        const cancelled = error instanceof DOMException && error.name === "AbortError";
+        const cancelled = Boolean(requestSignal?.aborted) || (error instanceof DOMException && error.name === "AbortError") || /abort|aborted|cancelled/i.test(message);
         const detail = `La solicitud de red ${cancelled ? "fue cancelada" : "falló"}: ${message}. método=${method}; duraciónMs=${Math.round(performance.now() - startedAt)}; conexión=${navigator.onLine ? "online" : "offline"}`;
         writeLog({
           kind: "HTTP",
