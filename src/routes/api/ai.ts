@@ -282,7 +282,7 @@ export const Route = createFileRoute("/api/ai")({
                 if (decision.action === "create_music") {
                   creatingMusic = true;
                   if (decision.explanation) emit({ type: "reasoning", text: decision.explanation + "\n" });
-                  systemText += "\n\nCOMPOSICIÓN MUSICAL SOLICITADA: entrega una composición original y reproducible en un único bloque bright-music con JSON válido y exactamente estas claves: title, style, bpm, notes, chords, lyrics. bpm entre 70 y 140; notes: 24-48 notas en notación C4, D4, F#4, Bb3; chords: 6-12 arrays de exactamente 3 notas válidas; lyrics: 4-8 líneas originales en el idioma del usuario. La melodía, armonía, ritmo y letra deben reflejar la intención y el contexto de la petición. No respondas con instrucciones, ejemplos ni solo una letra.\n";
+                  systemText += "\n\nCOMPOSICIÓN MUSICAL SOLICITADA: tu tarea es CREAR música, no solo conversar sobre música. Debes entregar una composición original y reproducible en un único bloque bright-music con JSON válido y exactamente estas claves: title, style, bpm, notes, chords, lyrics. bpm entre 70 y 140; notes: 24-48 notas en notación C4, D4, F#4, Bb3; chords: 6-12 arrays de exactamente 3 notas válidas; lyrics: 4-8 líneas originales en el idioma del usuario (puedes entregar lyrics como texto con saltos de línea o como lista de líneas). La melodía, armonía, ritmo y letra deben reflejar la intención y el contexto de la petición. No respondas únicamente con texto normal, saludos, explicaciones, una letra suelta, instrucciones o afirmaciones de que solo puedes escribir texto. Aunque la petición sea breve, compón una pieza completa. Si no puedes generar la composición, no finjas haberla creado: explica concretamente el impedimento solo si el flujo te lo solicita.\n";
                 } else if (decision.action === "create_react" || decision.action === "edit_react") {
                   creatingReact = true;
                   let editingReact = decision.action === "edit_react" && hasExistingReact;
@@ -394,7 +394,7 @@ export const Route = createFileRoute("/api/ai")({
                   temperature: body.temperature,
                   search: Boolean(search),
                   allowGeminiFallback: true,
-                  maxTokens: creatingMusic ? 500 : undefined,
+                  maxTokens: creatingMusic ? 2000 : undefined,
                   effort: creatingMusic ? "low" : undefined,
                   partial: body.resumePartial,
                   signal: request.signal,
@@ -424,10 +424,10 @@ export const Route = createFileRoute("/api/ai")({
                   const recovery = await runEngine({
                     apiKey, chain,
                     messages: [
-                      { role: "system", content: "Eres un compositor musical. Devuelve ÚNICAMENTE un bloque de código bright-music con un JSON válido y exactamente estas claves: title, style, bpm, notes, chords, lyrics. bpm entre 70 y 140; notes: 24-48 notas en notación C4, D4, F#4, Bb3; chords: 6-12 arrays de exactamente 3 notas; lyrics: 4-8 líneas originales en el idioma del usuario. No expliques, no des ejemplos ni describas cómo componer. Crea una composición reproducible que cumpla la petición original." },
+                      { role: "system", content: "Eres un compositor musical. Devuelve ÚNICAMENTE un bloque de código bright-music con un JSON válido y exactamente estas claves: title, style, bpm, notes, chords, lyrics. bpm entre 70 y 140; notes: 24-48 notas en notación C4, D4, F#4, Bb3; chords: 6-12 arrays de exactamente 3 notas; lyrics: 4-8 líneas originales en el idioma del usuario, acepta texto con saltos de línea o una lista de líneas. Devuelve siempre el bloque estructurado, nunca un saludo ni una respuesta de texto normal. No expliques ni describas cómo componer. Crea una composición reproducible que cumpla la petición original." },
                       { role: "user", content: "Petición original y contexto: " + question.slice(0, 3000) + "\nRespuesta anterior (úsala para conservar el estilo, no la repitas): " + originalText.slice(0, 1500) + "\nGenera ahora la composición estructurada." }
                     ],
-                    temperature: 0.5, search: false, maxTokens: 500, effort: "low", signal: request.signal, emit: () => {},
+                    temperature: 0.5, search: false, maxTokens: 2000, effort: "low", signal: request.signal, emit: () => {},
                   });
                   const recoveredBlock = recovery.ok ? /\x60\x60\x60bright-music\s*[\s\S]*?\x60\x60\x60/i.exec(recovery.text) : null;
                   const recoveredValid = recoveredBlock && parseMusicBlock(recoveredBlock[0]).music;
@@ -453,7 +453,7 @@ export const Route = createFileRoute("/api/ai")({
                       ? "La respuesta del modelo no pudo convertirse en una composición válida para el reproductor."
                       : `El intento terminó con este estado: ${String(result.error ?? "causa no identificada").slice(0, 500)}`;
                   const failureMessages: GM[] = [
-                    { role: "system", content: "Eres Bright y debes redactar la respuesta visible al usuario después de un intento fallido de crear música. Escribe una explicación breve, natural y específica para ESTA petición y ESTE fallo; no uses plantillas ni frases prefabricadas. Interpreta el contexto técnico sin copiarlo ni mostrar códigos, nombres de proveedores, modelos, claves o detalles internos. Explica únicamente lo que los datos permiten afirmar: no atribuyas el fallo a una cuota, conexión o formato si no está respaldado. Mantén el tono y el idioma de la conversación. No inventes que la música se creó, no repitas una disculpa genérica y no des instrucciones irrelevantes. Devuelve solo el mensaje final, en una o dos frases." },
+                    { role: "system", content: "Eres Bright, asistente musical y conversacional. La tarea musical ya falló; ahora debes explicar ESE fallo al usuario, no continuar como un chat genérico. No respondas con un saludo, no cambies de tema y jamás digas que solo puedes escribir texto o que no puedes generar música por defecto. Escribe una explicación breve, natural y específica para ESTA petición y ESTE fallo; no uses plantillas ni frases prefabricadas. Interpreta el contexto técnico sin copiarlo ni mostrar códigos, nombres de proveedores, modelos, claves o detalles internos. Explica únicamente lo que los datos permiten afirmar: no atribuyas el fallo a una cuota, conexión o formato si no está respaldado. Mantén el tono y el idioma de la conversación. No inventes que la música se creó, no repitas una disculpa genérica y no des instrucciones irrelevantes. Devuelve solo el mensaje final, en una o dos frases." },
                     ...history.slice(-6),
                     { role: "user", content: `Petición musical original: ${question.slice(0, 1800)}\nContexto real del intento: ${failureContext}\nRedacta una explicación propia y concreta para este caso.` },
                   ];
