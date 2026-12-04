@@ -40,7 +40,7 @@ function inferReason(message: string): string | undefined {
       : "El navegador indica que no hay conexión a Internet.";
   }
   if (value.includes("signal is aborted") || value.includes("aborterror") || value.includes("aborted")) {
-    return "La solicitud fue cancelada. Puede ser por cerrar la vista, iniciar otra solicitud o activar un timeout; revisa el evento que la inició.";
+    return "La señal AbortSignal canceló la solicitud. A menudo ocurre al cerrar o cambiar de vista, iniciar otra solicitud o detener la generación; por sí sola no demuestra un fallo del servidor. Comprueba si existe un error de la operación que la inició.";
   }
   if (value.includes("http 401") || value.includes("unauthorized")) return "La sesión puede haber caducado o la solicitud no llevaba una autenticación válida.";
   if (value.includes("http 403") || value.includes("forbidden")) return "El servidor rechazó el acceso por permisos o autorización.";
@@ -236,7 +236,9 @@ export function startClientErrorCapture() {
         const detail = `La solicitud de red ${cancelled ? "fue cancelada" : "falló"}: ${message}. método=${method}; duraciónMs=${Math.round(performance.now() - startedAt)}; conexión=${navigator.onLine ? "online" : "offline"}`;
         writeLog({
           kind: "HTTP",
-          level: cancelled ? "warning" : "error",
+          // An AbortSignal cancellation is often an intentional user/navigation action.
+          // A separate operation-level diagnostic records genuine timeouts or failures.
+          level: cancelled ? "info" : "error",
           message: detail,
           reason: inferReason(detail),
           location: safeLocation(requestUrl),
