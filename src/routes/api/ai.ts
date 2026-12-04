@@ -246,6 +246,7 @@ export const Route = createFileRoute("/api/ai")({
               let editingImage = false;
               let creatingReact = body.resumeReact;
               let reactBufferedText = "";
+              let musicBufferedText = "";
               let existingReactCode: string | null = null;
               let editingReactRequest = false;
               if (creatingReact) systemText += "\n" + REACT_WEB_INSTRUCTIONS;
@@ -397,6 +398,7 @@ export const Route = createFileRoute("/api/ai")({
                   signal: request.signal,
                   emit: (event) => {
                     if (creatingReact && event.type === "delta") { reactBufferedText += event.text; return; }
+                    if (creatingMusic && event.type === "delta") { musicBufferedText += event.text; return; }
                     if (creatingReact && event.type === "reasoning") return;
                     if (event.type === "sources") {
                       for (const source of event.sources) if (!sources.some((s) => s.url === source.url)) sources.push(source);
@@ -411,31 +413,39 @@ export const Route = createFileRoute("/api/ai")({
                 emit({ type: "status", state: "generating" });
               }
               if (!result) return;
-              if (creatingMusic && result.ok) {
+              if (creatingMusic) {
                 const { parseMusicBlock } = await import("@/lib/browser-music");
-                const parsedMusic = parseMusicBlock(result.text);
-                if (!parsedMusic.music) {
+                const originalText = result.text || musicBufferedText;
+                let parsedMusic = result.ok ? parseMusicBlock(originalText) : { text: "", music: undefined };
+                if (!parsedMusic.music && result.ok) {
                   emit({ type: "step", id: "music-recovery", kind: "music", label: "Preparando la composición musical", state: "run" });
                   const recovery = await runEngine({
                     apiKey, chain,
                     messages: [
                       { role: "system", content: "Eres un compositor musical. Devuelve ÚNICAMENTE un bloque de código bright-music con un JSON válido y exactamente estas claves: title, style, bpm, notes, chords, lyrics. bpm entre 70 y 140; notes: 24-48 notas en notación C4, D4, F#4, Bb3; chords: 6-12 arrays de exactamente 3 notas; lyrics: 4-8 líneas originales en el idioma del usuario. No expliques, no des ejemplos ni describas cómo componer. Crea una composición reproducible que cumpla la petición original." },
-                      { role: "user", content: "Petición original y contexto: " + question.slice(0, 3000) + "\nRespuesta anterior (úsala para conservar el estilo, no la repitas): " + result.text.slice(0, 1500) + "\nGenera ahora la composición estructurada." }
+                      { role: "user", content: "Petición original y contexto: " + question.slice(0, 3000) + "\nRespuesta anterior (úsala para conservar el estilo, no la repitas): " + originalText.slice(0, 1500) + "\nGenera ahora la composición estructurada." }
                     ],
                     temperature: 0.5, search: false, signal: request.signal, emit: () => {},
                   });
                   const recoveredBlock = recovery.ok ? /\x60\x60\x60bright-music\s*[\s\S]*?\x60\x60\x60/i.exec(recovery.text) : null;
                   const recoveredValid = recoveredBlock && parseMusicBlock(recoveredBlock[0]).music;
                   if (recoveredBlock && recoveredValid) {
-                    result = { ...result, text: result.text + "\n\n" + recoveredBlock[0], usage: { in: (result.usage?.in ?? 0) + (recovery.usage?.in ?? 0), out: (result.usage?.out ?? 0) + (recovery.usage?.out ?? 0) } };
-                    emit({ type: "delta", text: "\n\n" + recoveredBlock[0] });
+                    parsedMusic = parseMusicBlock(recoveredBlock[0]);
+                    result = { ...result, ok: true, text: (parsedMusic.text ? parsedMusic.text + "\n\n" : "") + recoveredBlock[0], usage: { in: (result.usage?.in ?? 0) + (recovery.usage?.in ?? 0), out: (result.usage?.out ?? 0) + (recovery.usage?.out ?? 0) } };
                     emit({ type: "step", id: "music-recovery", kind: "music", label: "Composición musical preparada", state: "ok" });
                   } else {
-                    const notice = "\n\nNo pude preparar una composición reproducible en este intento. Puedes volver a intentarlo.";
-                    result = { ...result, text: result.text + notice, usage: { in: (result.usage?.in ?? 0) + (recovery.usage?.in ?? 0), out: (result.usage?.out ?? 0) + (recovery.usage?.out ?? 0) } };
-                    emit({ type: "delta", text: notice });
-                    emit({ type: "step", id: "music-recovery", kind: "music", label: "No se pudo preparar la composición", state: "fail" });
+                    result = { ...result, text: "", usage: { in: (result.usage?.in ?? 0) + (recovery.usage?.in ?? 0), out: (result.usage?.out ?? 0) + (recovery.usage?.out ?? 0) } };
+                    emit({ type: "delta", text: "Pucha, esta vez no pude terminar la música 😕. Se presentó un problema al preparar la composición. Inténtalo otra vez en un ratito." });
+                    emit({ type: "step", id: "music-recovery", kind: "music", label: "No pude terminar la composición esta vez", state: "fail" });
                   }
+                }
+                if (parsedMusic.music) {
+                  result = { ...result, ok: true, text: result.text || originalText };
+                  emit({ type: "delta", text: result.text });
+                } else if (!result.ok) {
+                  result = { ...result, text: "" };
+                  emit({ type: "delta", text: "Pucha, esta vez no pude terminar la música 😕. Se presentó un problema al generar la composición. Inténtalo otra vez en un ratito." });
+                  emit({ type: "step", id: "music-recovery", kind: "music", label: "No pude terminar la composición esta vez", state: "fail" });
                 }
               }
               if (videoAnalysisSelected && result.error !== "paused" && result.error !== "aborted") {
