@@ -185,12 +185,12 @@ export async function runEngine(opts: {
       if (lim) noteTpmLimit(lim);
       if (!res.ok) {
         const s = res.status;
-        if ((s === 401 || s === 403) && isGemini(model)) {
-          cooldown.set(model, Date.now() + 3_600_000);
-          continue;
-        }
         if (s === 401 || s === 403) {
-          return { ok: false, text: partial, error: "auth:La clave de Groq no es válida o no tiene permisos. El administrador debe revisarla." };
+          // Do not stop the whole chain on a provider-specific auth error: a configured
+          // Gemini backup may still be usable when Groq credentials are temporarily invalid.
+          cooldown.set(model, Date.now() + 3_600_000);
+          lastFatal = isGemini(model) ? "Gemini rechazó la solicitud o su clave no tiene permisos." : "Groq rechazó la solicitud o su clave no tiene permisos.";
+          continue;
         }
         if (s === 429 || s >= 500 || s === 498) {
           cooldown.set(model, Date.now() + Math.min(parseRetryAfter(res, errBody), 120_000));
