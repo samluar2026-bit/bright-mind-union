@@ -59,7 +59,7 @@ function inferReason(message: string): string | undefined {
 function readLogs(): ClientErrorLog[] {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
-    return Array.isArray(parsed) ? parsed as ClientErrorLog[] : [];
+    return Array.isArray(parsed) ? (parsed as ClientErrorLog[]).map((entry) => ({ ...entry, level: entry.level ?? "error" })) : [];
   } catch {
     return [];
   }
@@ -94,6 +94,18 @@ export function recordClientVoiceDiagnostic(message: string, level?: ClientError
   });
 }
 
+export function recordClientNetworkDiagnostic(message: string, level: ClientErrorLevel = "error", location = window.location.pathname) {
+  if (typeof window === "undefined") return;
+  const safeMessage = clean(message);
+  writeLog({
+    kind: "HTTP",
+    level,
+    message: safeMessage,
+    reason: inferReason(safeMessage),
+    location: safeLocation(location),
+  });
+}
+
 export function recordClientSystemDiagnostic(message: string, level: ClientErrorLevel = "info") {
   if (typeof window === "undefined") return;
   const safeMessage = clean(message);
@@ -123,13 +135,24 @@ function runPassiveDiagnostics() {
   const mediaRecorderAvailable = typeof MediaRecorder !== "undefined";
   const microphoneAvailable = Boolean(navigator.mediaDevices?.getUserMedia);
   const audioContextAvailable = typeof AudioContext !== "undefined";
-  const voices = speechAvailable ? window.speechSynthesis.getVoices() : [];
+  let voices: SpeechSynthesisVoice[] = [];
+  try {
+    if (speechAvailable) voices = window.speechSynthesis.getVoices();
+  } catch {
+    recordClientVoiceDiagnostic("El navegador expuso speechSynthesis, pero getVoices() lanzó una excepción.", "warning");
+  }
   const spanishVoices = voices.filter((voice) => /^es(?:-|$)/i.test(voice.lang));
 
   recordClientSystemDiagnostic(
     `Comprobación automática silenciosa: speechSynthesis=${speechAvailable}; voces=${voices.length}; vocesEspañol=${spanishVoices.length}; MediaRecorder=${mediaRecorderAvailable}; getUserMedia=${microphoneAvailable}; AudioContext=${audioContextAvailable}; conexión=${navigator.onLine ? "online" : "offline"}`,
     speechAvailable && mediaRecorderAvailable && microphoneAvailable && audioContextAvailable ? "info" : "warning",
   );
+
+  if (navigator.permissions?.query) {
+    void navigator.permissions.query({ name: "microphone" as PermissionName })
+      .then((permission) => recordClientSystemDiagnostic(`Permiso de micrófono consultado sin solicitar acceso. estado=${permission.state}`, permission.state === "denied" ? "warning" : "info"))
+      .catch(() => recordClientSystemDiagnostic("El navegador no permite consultar el estado del permiso de micrófono.", "info"));
+  }
 
   if (speechAvailable && voices.length === 0) {
     const handleVoicesChanged = () => {
