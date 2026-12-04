@@ -166,7 +166,9 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
           if (!("conversationId" in created)) throw new Error("No se recibió el identificador de llamada.");
           voiceConversationId.current = created.conversationId;
         }
-        await archiveVoice(data.session.access_token, { action: "message", conversationId: voiceConversationId.current, role: "user", content: text });
+        const conversationId = voiceConversationId.current;
+        if (!conversationId) throw new Error("No se recibió el identificador de llamada.");
+        await archiveVoice(data.session.access_token, { action: "message", conversationId, role: "user", content: text });
       } catch (archiveError) {
         console.error("voice archive user message failed", archiveError);
         toast.error("No se pudo guardar este mensaje en el historial de voz.");
