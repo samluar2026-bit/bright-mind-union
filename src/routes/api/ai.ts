@@ -415,7 +415,7 @@ export const Route = createFileRoute("/api/ai")({
                 const { parseMusicBlock } = await import("@/lib/browser-music");
                 const parsedMusic = parseMusicBlock(result.text);
                 if (!parsedMusic.music) {
-                  emit({ type: "step", id: "music-recovery", kind: "agent", label: "Preparando la composición musical", state: "run" });
+                  emit({ type: "step", id: "music-recovery", kind: "music", label: "Preparando la composición musical", state: "run" });
                   const recovery = await runEngine({
                     apiKey, chain,
                     messages: [
@@ -429,12 +429,12 @@ export const Route = createFileRoute("/api/ai")({
                   if (recoveredBlock && recoveredValid) {
                     result = { ...result, text: result.text + "\n\n" + recoveredBlock[0], usage: { in: (result.usage?.in ?? 0) + (recovery.usage?.in ?? 0), out: (result.usage?.out ?? 0) + (recovery.usage?.out ?? 0) } };
                     emit({ type: "delta", text: "\n\n" + recoveredBlock[0] });
-                    emit({ type: "step", id: "music-recovery", kind: "agent", label: "Composición musical preparada", state: "ok" });
+                    emit({ type: "step", id: "music-recovery", kind: "music", label: "Composición musical preparada", state: "ok" });
                   } else {
                     const notice = "\n\nNo pude preparar una composición reproducible en este intento. Puedes volver a intentarlo.";
                     result = { ...result, text: result.text + notice, usage: { in: (result.usage?.in ?? 0) + (recovery.usage?.in ?? 0), out: (result.usage?.out ?? 0) + (recovery.usage?.out ?? 0) } };
                     emit({ type: "delta", text: notice });
-                    emit({ type: "step", id: "music-recovery", kind: "agent", label: "No se pudo preparar la composición", state: "fail" });
+                    emit({ type: "step", id: "music-recovery", kind: "music", label: "No se pudo preparar la composición", state: "fail" });
                   }
                 }
               }
