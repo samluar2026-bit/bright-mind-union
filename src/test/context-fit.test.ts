@@ -10,8 +10,13 @@ describe("context fitting for big files and long chats", () => {
     for (const p of parts) expect(estimateTokens(p)).toBeLessThanOrEqual(4000);
   });
 
-  it("keeps each request under the 8000 tokens-per-minute limit of the Groq key", () => {
+  it("keeps the default context below the configured token budget", () => {
     expect(inputBudget()).toBeLessThan(8000);
+  });
+
+  it("allocates more context to React web generation without exceeding the configured token budget", () => {
+    expect(inputBudget("react")).toBeGreaterThan(inputBudget());
+    expect(inputBudget("react")).toBeLessThanOrEqual(8000);
   });
 
   it("keeps the newest messages and drops the oldest when the chat is long", () => {
