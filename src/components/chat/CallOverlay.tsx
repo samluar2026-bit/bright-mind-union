@@ -6,6 +6,7 @@ import { LogoMark } from "@/components/brand/Logo";
 import { supabase } from "@/integrations/supabase/client";
 import { streamAi, type AiRequest } from "@/lib/ai-client";
 import { cn } from "@/lib/utils";
+import { archiveVoice } from "@/lib/voice-archive";
 
 type State = "idle" | "listening" | "thinking" | "speaking" | "waiting" | "exhausted";
 const CALL_VOICE_CREDITS = 5;
@@ -27,6 +28,8 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
   const abort = useRef(new AbortController());
   const history = useRef<NonNullable<AiRequest["messages"]>>([]);
   const restart = useRef<() => Promise<void>>(async () => {});
+  const voiceConversationId = useRef<string | null>(null);
+  const voiceAccessToken = useRef<string | null>(null);
 
   const stopPlayback = () => {
     const source = playbackSource.current;
@@ -46,6 +49,14 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
     if (recorder.current?.state === "recording") recorder.current.stop();
     clearCapture();
     stopPlayback();
+    const conversationId = voiceConversationId.current;
+    const accessToken = voiceAccessToken.current;
+    if (conversationId && accessToken) {
+      void archiveVoice(accessToken, { action: "end", conversationId }).catch((error) => {
+        console.error("voice archive close failed", error);
+        toast.error("No se pudo cerrar el historial de voz.");
+      });
+    }
     onClose();
   };
 
@@ -132,6 +143,7 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
     try {
       const { data } = await supabase.auth.getSession();
       if (!data.session) { showCallError("Autenticación: no hay una sesión activa. Vuelve a iniciar sesión."); return; }
+      voiceAccessToken.current = data.session.access_token;
       const form = new FormData();
       form.append("audio", blob, "llamada.webm");
       form.append("language", "es");
@@ -148,6 +160,18 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
       if (!active.current || abort.current.signal.aborted) return;
       if (!text) { showCallError("Transcripción: el servidor recibió el audio, pero no detectó palabras. Mantén pulsado el micrófono y habla más cerca."); return; }
 
+      try {
+        if (!voiceConversationId.current) {
+          const created = await archiveVoice(data.session.access_token, { action: "start" });
+          if (!("conversationId" in created)) throw new Error("No se recibió el identificador de llamada.");
+          voiceConversationId.current = created.conversationId;
+        }
+        await archiveVoice(data.session.access_token, { action: "message", conversationId: voiceConversationId.current, role: "user", content: text });
+      } catch (archiveError) {
+        console.error("voice archive user message failed", archiveError);
+        toast.error("No se pudo guardar este mensaje en el historial de voz.");
+      }
+
       stage = "Respuesta de IA (/api/ai)";
       setState("thinking");
       history.current.push({ role: "user", content: text });
@@ -161,6 +185,14 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
       }, abort.current.signal);
       if (!active.current || abort.current.signal.aborted) return;
       if (!answer.text.trim()) { showCallError("Respuesta de IA: llegó una respuesta vacía."); return; }
+      try {
+        if (voiceConversationId.current) {
+          await archiveVoice(data.session.access_token, { action: "message", conversationId: voiceConversationId.current, role: "assistant", content: answer.text });
+        }
+      } catch (archiveError) {
+        console.error("voice archive assistant message failed", archiveError);
+        toast.error("No se pudo guardar la respuesta en el historial de voz.");
+      }
       if (remainingCredits.current <= 0) { resume(); return; }
 
       stage = "Generación de voz (/api/speech)";
@@ -308,7 +340,7 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
         <Button variant={state === "listening" ? "brand" : "secondary"} size="icon" className="h-14 w-14 rounded-full" onClick={toggle} disabled={(state !== "idle" && state !== "listening") || credits === 0} aria-label={state === "listening" ? "Terminar de hablar y enviar audio" : "Encender micrófono"} title={state === "listening" ? "Terminar de hablar y enviar audio" : "Encender micrófono"}>
           {state === "thinking" || state === "waiting" ? <Loader2 className="animate-spin" /> : state === "listening" ? <Mic /> : <MicOff />}
         </Button>
-        <Button variant="destructive" size="icon" className="h-14 w-14 rounded-full" onClick={onClose} aria-label="Terminar llamada" title="Terminar llamada"><PhoneOff /></Button>
+        <Button variant="destructive" size="icon" className="h-14 w-14 rounded-full" onClick={endSilently} aria-label="Terminar llamada" title="Terminar llamada"><PhoneOff /></Button>
       </div>
     </div>
   );
