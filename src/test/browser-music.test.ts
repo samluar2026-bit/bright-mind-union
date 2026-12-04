@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseMusicBlock, parseStoredMusic, visibleMusicText } from "@/lib/browser-music";
+import { MEDIA_DECISION_PROMPT } from "@/lib/server/chat-media.server";
 
 const music = {
   title: "Camino de luz",
@@ -14,6 +15,11 @@ const music = {
 };
 
 describe("browser music composition", () => {
+  it("uses semantic intent and conversation context rather than keyword matching", () => {
+    expect(MEDIA_DECISION_PROMPT).toContain("intención semántica");
+    expect(MEDIA_DECISION_PROMPT).toContain("No dependas de palabras clave");
+    expect(MEDIA_DECISION_PROMPT).toContain("preguntas, explicaciones");
+  });
   it("extracts a valid composition without showing its internal marker", () => {
     const fence = String.fromCharCode(96).repeat(3);
     const raw = "Preparé una canción original.\n\n" + fence + "bright-music\n" + JSON.stringify(music) + "\n" + fence;
