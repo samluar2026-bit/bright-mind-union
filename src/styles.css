@@ -205,6 +205,13 @@
   background-size: 44px 44px;
 }
 
+@keyframes bright-mark-arrive {
+  0% { transform: translateY(0) scale(1) rotate(0); filter: drop-shadow(0 0 0 transparent); }
+  38% { transform: translateY(-2px) scale(1.09) rotate(-7deg); filter: drop-shadow(0 0 7px oklch(0.68 0.16 235 / 45%)); }
+  72% { transform: translateY(0) scale(0.98) rotate(3deg); }
+  100% { transform: translateY(0) scale(1) rotate(0); filter: drop-shadow(0 0 0 transparent); }
+}
+.bright-mark-arrive { animation: bright-mark-arrive 780ms cubic-bezier(.2,.75,.25,1) 1 both; }
 @keyframes float-slow { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-8px) } }
 @keyframes pulse-core { 0%,100% { opacity: .85; filter: drop-shadow(0 0 6px oklch(0.75 0.16 232 / 60%)) } 50% { opacity: 1; filter: drop-shadow(0 0 14px oklch(0.75 0.16 232 / 90%)) } }
 @keyframes shimmer { 0% { background-position: -200% 0 } 100% { background-position: 200% 0 } }
