@@ -99,7 +99,23 @@ export function startClientErrorCapture() {
   const originalFetch = window.fetch.bind(window);
   window.fetch = async (...args: Parameters<typeof fetch>) => {
     const requestUrl = args[0] instanceof Request ? args[0].url : String(args[0]);
-    const response = await originalFetch(...args);
+    let response: Response;
+    try {
+      response = await originalFetch(...args);
+    } catch (error) {
+      const isSameOrigin = (() => {
+        try { return new URL(requestUrl, window.location.origin).origin === window.location.origin; }
+        catch { return false; }
+      })();
+      if (isSameOrigin) {
+        writeLog({
+          kind: "HTTP",
+          message: "La solicitud de red falló: " + clean(error),
+          location: safeLocation(requestUrl),
+        });
+      }
+      throw error;
+    }
     if (!response.ok) {
       const isSameOrigin = (() => {
         try { return new URL(requestUrl, window.location.origin).origin === window.location.origin; }
