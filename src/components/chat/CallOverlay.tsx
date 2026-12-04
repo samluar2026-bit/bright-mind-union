@@ -11,40 +11,82 @@ import { archiveVoice } from "@/lib/voice-archive";
 type State = "idle" | "listening" | "thinking" | "speaking" | "waiting" | "exhausted";
 const CALL_VOICE_CREDITS = 5;
 
+async function loadBrowserVoices(): Promise<SpeechSynthesisVoice[]> {
+  const synthesis = window.speechSynthesis;
+  const current = synthesis.getVoices();
+  if (current.length) return current;
+
+  // Android may populate its installed voices asynchronously after the page loads.
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeout);
+      synthesis.removeEventListener("voiceschanged", finish);
+      resolve(synthesis.getVoices());
+    };
+    const timeout = window.setTimeout(finish, 1500);
+    synthesis.addEventListener("voiceschanged", finish, { once: true });
+  });
+}
+
 function speakWithBrowser(text: string, signal: AbortSignal): Promise<void> {
   if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
     return Promise.reject(new Error("Este navegador no tiene voz de lectura disponible."));
   }
 
-  window.speechSynthesis.cancel();
+  const synthesis = window.speechSynthesis;
+  synthesis.cancel();
+
   return new Promise((resolve, reject) => {
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = "es-PE";
-    utterance.rate = 1;
-    utterance.pitch = 1;
-
-    const voices = window.speechSynthesis.getVoices();
-    const spanishVoice = voices.find((voice) => voice.lang.toLowerCase() === "es-pe")
-      ?? voices.find((voice) => voice.lang.toLowerCase().startsWith("es"));
-    if (spanishVoice) utterance.voice = spanishVoice;
-
-    const cleanup = () => signal.removeEventListener("abort", cancel);
+    let finished = false;
+    const cleanup = () => {
+      signal.removeEventListener("abort", cancel);
+    };
+    const finish = (error?: Error) => {
+      if (finished) return;
+      finished = true;
+      cleanup();
+      if (error) reject(error);
+      else resolve();
+    };
     const cancel = () => {
-      window.speechSynthesis.cancel();
-      cleanup();
-      resolve();
+      synthesis.cancel();
+      finish();
     };
 
-    utterance.onend = () => { cleanup(); resolve(); };
-    utterance.onerror = (event) => {
-      cleanup();
-      if (event.error === "canceled" || event.error === "interrupted") resolve();
-      else reject(new Error("Android no pudo reproducir la voz. Revisa el volumen multimedia."));
-    };
     signal.addEventListener("abort", cancel, { once: true });
     if (signal.aborted) { cancel(); return; }
-    window.speechSynthesis.speak(utterance);
-    window.speechSynthesis.resume();
+
+    void loadBrowserVoices().then((voices) => {
+      if (finished || signal.aborted) return;
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = "es-PE";
+      utterance.rate = 1;
+      utterance.pitch = 1;
+
+      const spanishVoice = voices.find((voice) => voice.lang.toLowerCase() === "es-pe")
+        ?? voices.find((voice) => voice.lang.toLowerCase().startsWith("es"));
+      if (spanishVoice) utterance.voice = spanishVoice;
+
+      utterance.onend = () => finish();
+      utterance.onerror = (event) => {
+        if (event.error === "canceled" || event.error === "interrupted") finish();
+        else finish(new Error(`El navegador no pudo reproducir la voz (${event.error}). Comprueba el motor de texto a voz y el volumen multimedia de Android.`));
+      };
+
+      try {
+        synthesis.speak(utterance);
+        synthesis.resume();
+        // Some Android WebViews stop speech queues until explicitly resumed.
+        window.setTimeout(() => {
+          if (!finished && !signal.aborted) synthesis.resume();
+        }, 250);
+      } catch {
+        finish(new Error("No se pudo iniciar la voz del navegador."));
+      }
+    }).catch(() => finish(new Error("No se pudieron cargar las voces instaladas en Android.")));
   });
 }
 
