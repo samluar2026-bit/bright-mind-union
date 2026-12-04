@@ -71,7 +71,7 @@ export function GeoCountryGate() {
           Este sitio web no está disponible en tu país.
         </p>
         <div className="mt-8 inline-flex rounded-xl border border-white/10 bg-white/[0.06] px-4 py-3 font-mono text-xs tracking-wide text-slate-400">
-          power-detected-408
+          power-decteted-408
         </div>
       </div>
     </div>
