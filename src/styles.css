@@ -205,6 +205,14 @@
   background-size: 44px 44px;
 }
 
+@keyframes bright-typed-in {
+  0% { opacity: 0; transform: translateY(2px); filter: blur(1px); }
+  100% { opacity: 1; transform: translateY(0); filter: blur(0); }
+}
+.bright-typed-char { display: inline; animation: bright-typed-in 150ms ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .bright-typed-char { animation: none; }
+}
 @keyframes bright-mark-arrive {
   0% { transform: translateY(0) scale(1) rotate(0); filter: drop-shadow(0 0 0 transparent); }
   38% { transform: translateY(-2px) scale(1.09) rotate(-7deg); filter: drop-shadow(0 0 7px oklch(0.68 0.16 235 / 45%)); }
