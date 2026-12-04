@@ -43,18 +43,18 @@ export function visibleMusicText(raw: string): string {
 
 export function parseMusicBlock(raw: string): { text: string; music?: MusicSpec } {
   const closeMarker = String.fromCharCode(96).repeat(3);
-  const match = new RegExp(MUSIC_MARKER + "\\s*([\\s\\S]*?)" + closeMarker, "i").exec(raw);
-  if (!match) {
-    const open = new RegExp(MUSIC_MARKER + "\\b", "i").exec(raw);
-    return { text: open ? raw.slice(0, open.index).trimEnd() : raw };
+  const blockPattern = new RegExp(MUSIC_MARKER + "\\s*([\\s\\S]*?)" + closeMarker, "gi");
+  let match: RegExpExecArray | null;
+  let valid: { index: number; length: number; music: MusicSpec } | undefined;
+  while ((match = blockPattern.exec(raw))) {
+    try {
+      const music = normalizeMusicSpec(JSON.parse(match[1] ?? ""));
+      if (music) { valid = { index: match.index, length: match[0].length, music }; break; }
+    } catch { /* Continue to a later repaired block. */ }
   }
-  let music: MusicSpec | undefined;
-  try {
-    music = normalizeMusicSpec(JSON.parse(match[1] ?? ""));
-  } catch {
-    music = undefined;
-  }
-  return { text: (raw.slice(0, match.index) + raw.slice(match.index + match[0].length)).trim(), ...(music ? { music } : {}) };
+  if (valid) return { text: (raw.slice(0, valid.index) + raw.slice(valid.index + valid.length)).trim(), music: valid.music };
+  const open = new RegExp(MUSIC_MARKER + "\\b", "i").exec(raw);
+  return { text: open ? raw.slice(0, open.index).trimEnd() : raw };
 }
 
 function noteFrequency(note: string): number {
