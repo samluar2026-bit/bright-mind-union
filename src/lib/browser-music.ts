@@ -33,7 +33,7 @@ function normalizeMusicSpec(value: unknown): MusicSpec | undefined {
   const chords = Array.isArray(data.chords)
     ? data.chords.slice(0, 12).map((chord) => Array.isArray(chord) ? chord.map(normalizeNote).filter((note): note is string => Boolean(note)).slice(0, 4) : []).filter((chord) => chord.length >= 2)
     : [];
-  const lyrics = (typeof data.lyrics === "string" ? data.lyrics : Array.isArray(data.lyrics) ? data.lyrics.filter((line): line is string => typeof line === "string").join("\\n") : "").trim().slice(0, 900);
+  const lyrics = (typeof data.lyrics === "string" ? data.lyrics : Array.isArray(data.lyrics) ? data.lyrics.filter((line): line is string => typeof line === "string").join("\n") : "").trim().slice(0, 900);
   if (!title || !style || !Number.isFinite(bpm) || bpm < 60 || bpm > 160 || notes.length < 8 || chords.length < 2 || !lyrics) return undefined;
   return { title, style, bpm: Math.round(bpm), notes, chords, lyrics };
 }
