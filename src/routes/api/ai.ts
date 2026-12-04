@@ -252,6 +252,7 @@ export const Route = createFileRoute("/api/ai")({
               if (creatingReact) systemText += "\n" + REACT_WEB_INSTRUCTIONS;
               let videoAnalysisSelected = false;
               let creatingMusic = false;
+              let musicAfterUpdates: string[] = [];
               if (body.mode === "chat" && !body.call && !body.resumePartial && isVideoRequest) {
                 const choice = await decideMedia({
                   apiKey,
@@ -281,8 +282,31 @@ export const Route = createFileRoute("/api/ai")({
                 const decision = choice.decision;
                 if (decision.action === "create_music") {
                   creatingMusic = true;
-                  emit({ type: "step", id: "music-generation", kind: "music", label: "Generando música", state: "run" });
-                  if (decision.explanation) emit({ type: "reasoning", text: decision.explanation + "\n" });
+                  const plannedSequence = decision.sequence ?? [];
+                  const validSequence =
+                    plannedSequence.filter((item) => item.type === "music").length === 1 &&
+                    plannedSequence.filter((item) => item.type === "update" && item.text.trim()).length >= 1;
+                  const sequence = validSequence
+                    ? plannedSequence
+                    : [
+                        { type: "update" as const, text: decision.explanation || "Voy a preparar una composición para tu petición." },
+                        { type: "music" as const, text: "" },
+                        { type: "update" as const, text: "La composición está lista; ahora te la entregaré." },
+                      ];
+                  let musicStepPlaced = false;
+                  for (const item of sequence) {
+                    if (item.type === "music" && !musicStepPlaced) {
+                      emit({ type: "step", id: "music-generation", kind: "music", label: "Generando música", state: "run" });
+                      musicStepPlaced = true;
+                    } else if (item.type === "update" && item.text.trim()) {
+                      if (musicStepPlaced) musicAfterUpdates.push(item.text.trim());
+                      else emit({ type: "reasoning", text: item.text.trim() + "\n" });
+                    }
+                  }
+                  if (!musicStepPlaced) {
+                    if (decision.explanation) emit({ type: "reasoning", text: decision.explanation + "\n" });
+                    emit({ type: "step", id: "music-generation", kind: "music", label: "Generando música", state: "run" });
+                  }
                   systemText += "\n\nCOMPOSICIÓN MUSICAL SOLICITADA: tu tarea es CREAR música, no solo conversar sobre música. Debes entregar una composición original y reproducible en un único bloque bright-music con JSON válido y exactamente estas claves: title, style, bpm, notes, chords, lyrics. bpm entre 70 y 140; notes: 24-48 notas en notación C4, D4, F#4, Bb3; chords: 6-12 arrays de exactamente 3 notas válidas; lyrics: 4-8 líneas originales en el idioma del usuario (puedes entregar lyrics como texto con saltos de línea o como lista de líneas). La melodía, armonía, ritmo y letra deben reflejar la intención y el contexto de la petición. No respondas únicamente con texto normal, saludos, explicaciones, una letra suelta, instrucciones o afirmaciones de que solo puedes escribir texto. Aunque la petición sea breve, compón una pieza completa. Si no puedes generar la composición, no finjas haberla creado: explica concretamente el impedimento solo si el flujo te lo solicita.\n";
                 } else if (decision.action === "create_react" || decision.action === "edit_react") {
                   creatingReact = true;
@@ -444,6 +468,7 @@ export const Route = createFileRoute("/api/ai")({
                 if (parsedMusic.music) {
                   result = { ...result, ok: true, text: result.text || originalText };
                   emit({ type: "step", id: "music-generation", kind: "music", label: "Música generada", state: "ok" });
+                  for (const update of musicAfterUpdates) emit({ type: "reasoning", text: update + "\n" });
                   emit({ type: "delta", text: result.text });
                 } else if (result.error === "paused" || result.error === "aborted") {
                   // A paused provider chain is resumable, not a completed music failure.
