@@ -37,6 +37,7 @@ export function VoiceButton({ onText, disabled, language }: { onText: (t: string
 
   const send = async (blob: Blob) => {
     setState("busy");
+    recordClientVoiceDiagnostic(`Dictado: se envía audio. bytes=${blob.size}; tipo=${blob.type || "desconocido"}`);
     try {
       const { data } = await supabase.auth.getSession();
       const fd = new FormData();
@@ -45,40 +46,59 @@ export function VoiceButton({ onText, disabled, language }: { onText: (t: string
       if (language && language !== "auto") fd.append("language", language.slice(0, 2).toLowerCase());
       const res = await fetch("/api/transcribe", { method: "POST", headers: { Authorization: `Bearer ${data.session?.access_token ?? ""}` }, body: fd });
       const json = (await res.json().catch(() => ({}))) as { text?: string; message?: string };
-      if (!res.ok) throw new Error(json.message ?? "No se pudo pasar tu voz a texto.");
-      if (json.text) onText(json.text);
-      else toast.message("No se escuchó nada. Habla un poquito más cerca del micro.");
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "No se pudo pasar tu voz a texto.");
+      if (!res.ok) {
+        recordClientVoiceDiagnostic(`Dictado: transcripción respondió HTTP ${res.status}. ${json.message ?? "Sin mensaje del servidor."}`, "error");
+        throw new Error(json.message ?? `No se pudo pasar tu voz a texto (HTTP ${res.status}).`);
+      }
+      if (json.text) {
+        recordClientVoiceDiagnostic(`Dictado: transcripción correcta. caracteres=${json.text.length}`);
+        onText(json.text);
+      } else {
+        recordClientVoiceDiagnostic("Dictado: el servidor respondió correctamente, pero no detectó palabras.", "warning");
+        toast.message("No se escuchó nada. Habla un poquito más cerca del micro.");
+      }
+    } catch (error) {
+      recordClientVoiceDiagnostic(`Dictado: fallo al enviar o transcribir. ${error instanceof Error ? error.message : String(error)}`, "error");
+      toast.error(error instanceof Error ? error.message : "No se pudo pasar tu voz a texto.");
     }
     setState("idle");
   };
 
   const start = async () => {
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-      recordClientVoiceDiagnostic("Dictado no disponible: falta getUserMedia o MediaRecorder.", "error");\n      toast.error("Tu navegador no permite grabar voz.");
+      recordClientVoiceDiagnostic("Dictado no disponible: falta getUserMedia o MediaRecorder.", "error");
+      toast.error("Tu navegador no permite grabar voz.");
       return;
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
       const type = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find((t) => MediaRecorder.isTypeSupported(t));
-      const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);\n      recordClientVoiceDiagnostic(`Dictado: micrófono concedido. pistas=${stream.getAudioTracks().length}; mime=${rec.mimeType || type || "automático"}`);
+      const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+      recordClientVoiceDiagnostic(`Dictado: micrófono concedido. pistas=${stream.getAudioTracks().length}; mime=${rec.mimeType || type || "automático"}`);
       chunks.current = [];
-      rec.ondataavailable = (e) => { if (e.data.size) chunks.current.push(e.data); };\n      rec.onerror = (event) => {\n        const detail = "error" in event ? String((event as Event & { error?: { name?: string; message?: string } }).error?.name ?? (event as Event & { error?: { message?: string } }).error?.message ?? "error de grabación") : "error de grabación";\n        recordClientVoiceDiagnostic(`Dictado: MediaRecorder notificó ${detail}.`, "error");\n      };
-      rec.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop());
-        if (timer.current) clearInterval(timer.current);
-        const blob = new Blob(chunks.current, { type: rec.mimeType || "audio/webm" });\n        recordClientVoiceDiagnostic(`Dictado: grabación detenida. fragmentos=${chunks.current.length}; bytes=${blob.size}`);\n        void send(blob);
+      rec.ondataavailable = (event) => { if (event.data.size) chunks.current.push(event.data); };
+      rec.onerror = (event) => {
+        const detail = "error" in event ? String((event as Event & { error?: { name?: string; message?: string } }).error?.name ?? (event as Event & { error?: { message?: string } }).error?.message ?? "error de grabación") : "error de grabación";
+        recordClientVoiceDiagnostic(`Dictado: MediaRecorder notificó ${detail}.`, "error");
       };
-      rec.start(500);\n      recordClientVoiceDiagnostic("Dictado: MediaRecorder inició la grabación.");
+      rec.onstop = () => {
+        stream.getTracks().forEach((track) => track.stop());
+        if (timer.current) clearInterval(timer.current);
+        const blob = new Blob(chunks.current, { type: rec.mimeType || "audio/webm" });
+        recordClientVoiceDiagnostic(`Dictado: grabación detenida. fragmentos=${chunks.current.length}; bytes=${blob.size}`);
+        void send(blob);
+      };
+      rec.start(500);
+      recordClientVoiceDiagnostic("Dictado: MediaRecorder inició la grabación.");
       recRef.current = rec;
       setSecs(0);
-      timer.current = setInterval(() => setSecs((s) => {
-        if (s + 1 >= 600) rec.state === "recording" && rec.stop();
-        return s + 1;
+      timer.current = setInterval(() => setSecs((seconds) => {
+        if (seconds + 1 >= 600) rec.state === "recording" && rec.stop();
+        return seconds + 1;
       }), 1000);
       setState("rec");
-    } catch {
+    } catch (error) {
+      recordClientVoiceDiagnostic(`Dictado: no se pudo iniciar el micrófono. ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`, "error");
       toast.error("Necesito permiso del micrófono para escucharte. Actívalo en tu navegador.");
     }
   };
