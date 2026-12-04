@@ -127,7 +127,11 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
       history.current.push({ role: "user", content: text });
       const answer = await streamAi({ mode: "chat", call: true, messages: history.current.slice(-20), language: "español", webSearch: false }, {
         onDelta: () => {},
-        onStatus: (status) => { if (active.current) setState(status === "waiting" || status === "switching" ? "waiting" : "thinking"); },
+        onStatus: (status) => {
+          if (!active.current) return;
+          if (status === "waiting") { endSilently(); return; }
+          setState("thinking");
+        },
       }, abort.current.signal);
       if (!active.current || abort.current.signal.aborted) return;
       if (!answer.text.trim() || remainingCredits.current <= 0) { resume(); return; }
