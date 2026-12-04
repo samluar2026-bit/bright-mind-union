@@ -248,15 +248,16 @@ export function ChatPage() {
       steps = steps.map((x) => (x.state === "run" ? { ...x, state: streamed ? "ok" : "fail" } : x));
       if (thoughtMs === null && (reasoning || steps.length)) thoughtMs = Date.now() - startedAt;
       patchMsg(tempId, { steps, thoughtMs });
-      if (failed && !streamed) {
+      if (failed && !streamed && !music) {
         patchMsg(tempId, { pending: false, error: failed });
         toast.error(failed);
-      } else if (streamed) {
+      } else if (streamed || music) {
         const { data, error } = await supabase
           .from("messages")
           .insert({ conversation_id: convId, role: "assistant", content: cleanCitations(streamed), attachments: (music ? [{ kind: "music", ...music }] : []) as unknown as NonNullable<Json>, model: model ?? null, sources: sources as unknown as NonNullable<Json>, reasoning, steps: steps as unknown as NonNullable<Json>, thought_ms: thoughtMs })
           .select("id")
           .single();
+        if (error) toast.error("La composición se generó, pero no se pudo guardar en el chat.");
         patchMsg(tempId, { id: data?.id ?? tempId, saved: !error, pending: false, status: "done", error: failed, music });
         await supabase.from("conversations").update({ updated_at: new Date().toISOString(), model: model ?? null }).eq("id", convId);
       } else {
