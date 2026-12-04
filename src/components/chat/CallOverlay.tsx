@@ -44,6 +44,7 @@ function speakWithBrowser(text: string, signal: AbortSignal): Promise<void> {
   }
 
   const synthesis = window.speechSynthesis;
+  recordClientVoiceDiagnostic(`Llamada: comienza speakWithBrowser. caracteres=${text.length}; speaking=${synthesis.speaking}; pending=${synthesis.pending}; paused=${synthesis.paused}; signalAborted=${signal.aborted}; userActivation=${navigator.userActivation?.isActive ?? "no disponible"}`);
   synthesis.cancel();
 
   return new Promise((resolve, reject) => {
@@ -105,7 +106,9 @@ function speakWithBrowser(text: string, signal: AbortSignal): Promise<void> {
       };
 
       try {
+        recordClientVoiceDiagnostic(`Llamada: antes de synthesis.speak(). speaking=${synthesis.speaking}; pending=${synthesis.pending}; paused=${synthesis.paused}; userActivation=${navigator.userActivation?.isActive ?? "no disponible"}`);
         synthesis.speak(utterance);
+        recordClientVoiceDiagnostic(`Llamada: synthesis.speak() ejecutado. speaking=${synthesis.speaking}; pending=${synthesis.pending}; paused=${synthesis.paused}`);
         synthesis.resume();
         startTimeout = window.setTimeout(() => {
           if (finished || started) return;
@@ -227,7 +230,9 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
   const clearCapture = () => {
     if (frame.current !== null) window.clearInterval(frame.current);
     frame.current = null;
-    media.current?.getTracks().forEach((track) => track.stop());
+    const tracks = media.current?.getTracks() ?? [];
+    recordClientVoiceDiagnostic(`Llamada: clearCapture. pistas=${tracks.length}; estadosPistas=${tracks.map((track) => track.readyState).join(",") || "ninguna"}; AudioContext=${audio.current?.state ?? "ninguno"}; grabadora=${recorder.current?.state ?? "ninguna"}`);
+    tracks.forEach((track) => track.stop());
     media.current = null;
     void audio.current?.close();
     audio.current = null;
@@ -258,6 +263,7 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
 
   const respond = async (blob: Blob) => {
     if (!active.current || muted.current) return;
+    recordClientVoiceDiagnostic(`Llamada: respond() iniciado. bytesAudio=${blob.size}; tipo=${blob.type || "desconocido"}; speechSynthesis=${"speechSynthesis" in window}; AudioContextCaptura=${audio.current?.state ?? "cerrado"}`);
     setErrorMessage("");
     setState("thinking");
     let stage = "Autenticación";
@@ -298,6 +304,7 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
       }
 
       stage = "Respuesta de IA (/api/ai)";
+      recordClientVoiceDiagnostic(`Llamada: enviando transcripción a IA. caracteresUsuario=${text.length}; historialMensajes=${history.current.length + 1}`);
       setState("thinking");
       history.current.push({ role: "user", content: text });
       const answer = await streamAi({ mode: "chat", call: true, messages: history.current.slice(-20), language: "español", webSearch: false }, {
@@ -309,6 +316,7 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
         },
       }, abort.current.signal);
       if (!active.current || abort.current.signal.aborted) return;
+      recordClientVoiceDiagnostic(`Llamada: respuesta IA recibida. caracteres=${answer.text.length}; speechSynthesisSpeaking=${window.speechSynthesis?.speaking ?? false}; pending=${window.speechSynthesis?.pending ?? false}; paused=${window.speechSynthesis?.paused ?? false}`);
       if (!answer.text.trim()) { showCallError("Respuesta de IA: llegó una respuesta vacía."); return; }
       try {
         if (voiceConversationId.current) {
@@ -323,8 +331,10 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
       stage = "Lectura de voz del navegador";
       if (!active.current || abort.current.signal.aborted) return;
 
+      recordClientVoiceDiagnostic(`Llamada: cambiando a speaking. active=${active.current}; muted=${muted.current}; signalAborted=${abort.current.signal.aborted}; synthesisDisponible=${"speechSynthesis" in window}`);
       setState("speaking");
       await speakWithBrowser(answer.text, abort.current.signal);
+      recordClientVoiceDiagnostic("Llamada: speakWithBrowser terminó sin error.");
       if (!active.current || abort.current.signal.aborted) return;
       history.current.push({ role: "assistant", content: answer.text });
       const nextCredits = Math.max(0, remainingCredits.current - 1);
@@ -373,11 +383,15 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
         recordClientVoiceDiagnostic(`Llamada: MediaRecorder notificó ${detail}.`, "error");
       };
       rec.onstop = () => {
+        recordClientVoiceDiagnostic(`Llamada: evento MediaRecorder.onstop. estado=${rec.state}; fragmentos=${chunks.length}`);
         clearCapture();
         if (active.current && !muted.current) {
           const recording = new Blob(chunks, { type: rec.mimeType || "audio/webm" });
           recordClientVoiceDiagnostic(`Llamada: grabación terminada. fragmentos=${chunks.length}; bytes=${recording.size}; mime=${recording.type || "desconocido"}`);
-          if (recording.size >= 200) void respond(recording);
+          if (recording.size >= 200) {
+            recordClientVoiceDiagnostic("Llamada: se inicia respond() después de finalizar la captura.");
+            void respond(recording);
+          }
           else { recordClientVoiceDiagnostic("Llamada: grabación demasiado pequeña para transcribir.", "warning"); resume(); }
         }
       };
