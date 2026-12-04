@@ -22,7 +22,8 @@ export type EngineEvent =
   | { type: "sources"; sources: { title: string; url: string }[] }
   | { type: "done"; model: string; usage: { in: number; out: number } }
   | { type: "paused"; retryIn: number; partialLength: number }
-  | { type: "error"; code: string; message: string };
+  | { type: "error"; code: string; message: string }
+  | { type: "quota_warning"; provider: string };
 
 const cooldown = new Map<string, number>();
 /** Tokens-per-minute limit reported by Groq for this key (updated from every response). */
@@ -193,6 +194,9 @@ export async function runEngine(opts: {
           continue;
         }
         if (s === 429 || s >= 500 || s === 498) {
+          if (s === 429 && /insufficient_quota|quota[_ -]?(?:exceeded|limit)|billing|tokens per (?:day|month)|requests per (?:day|month)|daily[_ -]?limit/i.test(errBody)) {
+            emit({ type: "quota_warning", provider: isGemini(model) ? "Gemini" : "Groq" });
+          }
           cooldown.set(model, Date.now() + Math.min(parseRetryAfter(res, errBody), 120_000));
           transient = true;
         } else if (s === 413) {
