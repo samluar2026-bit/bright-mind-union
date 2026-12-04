@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, MessageSquare, Wrench, Cpu, Crown, History, Star, Bell, User, Settings, CreditCard, Receipt,
-  Shield, Users, Layers, Megaphone, Server, BarChart3, HelpCircle, Boxes,
+  Shield, Users, Layers, Megaphone, Server, BarChart3, HelpCircle, Boxes, Bug,
   type LucideIcon,
 } from "lucide-react";
 
@@ -16,6 +16,7 @@ export const PUBLIC_NAV: NavItem[] = [
 
 export const APP_NAV: NavItem[] = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { to: "/logs", label: "Logs de errores", icon: Bug },
   { to: "/chat", label: "Chat AI", icon: MessageSquare },
   { to: "/tools", label: "Herramientas", icon: Wrench },
   { to: "/history", label: "Historial", icon: History },
