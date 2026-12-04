@@ -520,27 +520,44 @@ export function ChatPage() {
               >
                 <Globe />
               </Button>
-              <Textarea
-                ref={taRef}
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onPaste={(e) => {
-                  const files = Array.from(e.clipboardData.files);
-                  if (files.length) {
-                    e.preventDefault();
-                    addFiles(files);
-                  }
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                    e.preventDefault();
-                    send(input, atts, msgs);
-                  }
-                }}
-                placeholder={prefs.webSearch ? "Pregunta algo actual, buscaré en la web…" : "Escribe tu mensaje…"}
-                rows={1}
-                className="max-h-48 min-h-10 flex-1 resize-none border-0 bg-transparent px-1 py-2.5 shadow-none focus-visible:ring-0"
-              />
+              <div className="relative min-w-0 flex-1">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words px-1 py-2.5 text-sm leading-5 text-foreground"
+                >
+                  {Array.from(input).map((char, index) => (
+                    char === "\n"
+                      ? <br key={`${index}-newline`} />
+                      : <span key={`${index}-${char}`} className="bright-typed-char">{char}</span>
+                  ))}
+                  {input.endsWith("\n") && <span className="inline-block w-0" />}
+                </div>
+                <Textarea
+                  ref={taRef}
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onScroll={(e) => {
+                    const overlay = e.currentTarget.previousElementSibling as HTMLDivElement | null;
+                    if (overlay) overlay.scrollTop = e.currentTarget.scrollTop;
+                  }}
+                  onPaste={(e) => {
+                    const files = Array.from(e.clipboardData.files);
+                    if (files.length) {
+                      e.preventDefault();
+                      addFiles(files);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      send(input, atts, msgs);
+                    }
+                  }}
+                  placeholder={prefs.webSearch ? "Pregunta algo actual, buscaré en la web…" : "Escribe tu mensaje…"}
+                  rows={1}
+                  className="relative max-h-48 min-h-10 w-full resize-none border-0 bg-transparent px-1 py-2.5 text-transparent caret-primary selection:bg-primary/25 focus-visible:ring-0"
+                />
+              </div>
               {busy ? (
                 <Button size="icon" variant="secondary" className="shrink-0 rounded-xl" onClick={() => abortRef.current?.abort()} aria-label="Detener generación">
                   <Square className="fill-current" />
