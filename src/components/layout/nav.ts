@@ -7,6 +7,7 @@ import {
 export type NavItem = { to: string; label: string; icon: LucideIcon };
 
 export const PUBLIC_NAV: NavItem[] = [
+  { to: "/logs", label: "Logs de errores", icon: Bug },
   { to: "/chat", label: "Chat AI", icon: MessageSquare },
   { to: "/tools", label: "Herramientas", icon: Wrench },
   { to: "/models", label: "Modelos", icon: Cpu },
