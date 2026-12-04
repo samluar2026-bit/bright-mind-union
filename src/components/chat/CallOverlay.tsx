@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { streamAi, type AiRequest } from "@/lib/ai-client";
 import { cn } from "@/lib/utils";
 import { archiveVoice } from "@/lib/voice-archive";
+import { recordClientVoiceDiagnostic } from "@/lib/client-error-logs";
 
 type State = "idle" | "listening" | "thinking" | "speaking" | "waiting" | "exhausted";
 const CALL_VOICE_CREDITS = 5;
@@ -33,6 +34,7 @@ async function loadBrowserVoices(): Promise<SpeechSynthesisVoice[]> {
 
 function speakWithBrowser(text: string, signal: AbortSignal): Promise<void> {
   if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
+    recordClientVoiceDiagnostic("API de voz no disponible en este navegador.");
     return Promise.reject(new Error("Este navegador no tiene voz de lectura disponible."));
   }
 
@@ -41,8 +43,11 @@ function speakWithBrowser(text: string, signal: AbortSignal): Promise<void> {
 
   return new Promise((resolve, reject) => {
     let finished = false;
+    let started = false;
+    let startTimeout: number | null = null;
     const cleanup = () => {
       signal.removeEventListener("abort", cancel);
+      if (startTimeout !== null) window.clearTimeout(startTimeout);
     };
     const finish = (error?: Error) => {
       if (finished) return;
@@ -53,6 +58,7 @@ function speakWithBrowser(text: string, signal: AbortSignal): Promise<void> {
     };
     const cancel = () => {
       synthesis.cancel();
+      recordClientVoiceDiagnostic("Reproducción cancelada por cierre o interrupción de la llamada.");
       finish();
     };
 
@@ -70,8 +76,22 @@ function speakWithBrowser(text: string, signal: AbortSignal): Promise<void> {
         ?? voices.find((voice) => voice.lang.toLowerCase().startsWith("es"));
       if (spanishVoice) utterance.voice = spanishVoice;
 
-      utterance.onend = () => finish();
+      recordClientVoiceDiagnostic(
+        `Solicitud de voz enviada. vocesDisponibles=${voices.length}; vozElegida=${spanishVoice?.lang ?? "automática"}; speaking=${synthesis.speaking}; pending=${synthesis.pending}; paused=${synthesis.paused}`
+      );
+
+      utterance.onstart = () => {
+        started = true;
+        if (startTimeout !== null) window.clearTimeout(startTimeout);
+        startTimeout = null;
+        recordClientVoiceDiagnostic("Evento onstart recibido: el navegador confirmó el inicio de la voz.");
+      };
+      utterance.onend = () => {
+        recordClientVoiceDiagnostic(`Evento onend recibido. inicioConfirmado=${started}; speaking=${synthesis.speaking}; pending=${synthesis.pending}; paused=${synthesis.paused}`);
+        finish();
+      };
       utterance.onerror = (event) => {
+        recordClientVoiceDiagnostic(`Evento onerror: error=${event.error}; inicioConfirmado=${started}; speaking=${synthesis.speaking}; pending=${synthesis.pending}; paused=${synthesis.paused}`);
         if (event.error === "canceled" || event.error === "interrupted") finish();
         else finish(new Error(`El navegador no pudo reproducir la voz (${event.error}). Comprueba el motor de texto a voz y el volumen multimedia de Android.`));
       };
@@ -79,14 +99,26 @@ function speakWithBrowser(text: string, signal: AbortSignal): Promise<void> {
       try {
         synthesis.speak(utterance);
         synthesis.resume();
-        // Some Android WebViews stop speech queues until explicitly resumed.
+        startTimeout = window.setTimeout(() => {
+          if (finished || started) return;
+          const diagnostic = `No llegó onstart en 10 segundos. speaking=${synthesis.speaking}; pending=${synthesis.pending}; paused=${synthesis.paused}; vocesDisponibles=${voices.length}; vozElegida=${spanishVoice?.lang ?? "automática"}`;
+          recordClientVoiceDiagnostic(diagnostic);
+          finish(new Error("Android no confirmó el inicio de la voz después de 10 segundos. Se registró el estado del motor de voz."));
+        }, 10_000);
         window.setTimeout(() => {
-          if (!finished && !signal.aborted) synthesis.resume();
+          if (!finished && !signal.aborted) {
+            synthesis.resume();
+            recordClientVoiceDiagnostic(`Se solicitó reanudar la voz a los 250 ms. speaking=${synthesis.speaking}; pending=${synthesis.pending}; paused=${synthesis.paused}`);
+          }
         }, 250);
-      } catch {
+      } catch (error) {
+        recordClientVoiceDiagnostic(`Excepción al ejecutar speak(): ${error instanceof Error ? error.message : String(error)}`);
         finish(new Error("No se pudo iniciar la voz del navegador."));
       }
-    }).catch(() => finish(new Error("No se pudieron cargar las voces instaladas en Android.")));
+    }).catch((error) => {
+      recordClientVoiceDiagnostic(`Fallo al cargar voces: ${error instanceof Error ? error.message : String(error)}`);
+      finish(new Error("No se pudieron cargar las voces instaladas en Android."));
+    });
   });
 }
 
