@@ -575,32 +575,45 @@ export const Route = createFileRoute("/api/ai")({
                   }
                   emit({ type: "delta", text: (delivery ? delivery + "\n\n" : "") + "```bright-react\n" + reactCode + "\n```" });
                 } else if (result.ok) {
-                  // Ask the model to explain the failed generation in ordinary language.
-                  // Never expose parser details or internal component-validation messages.
-                  const explanation = await runEngine({
-                    apiKey,
-                    chain,
-                    messages: [
-                      { role: "system", content: "Eres Bright, un asistente profesional y cercano. Debes explicar con naturalidad que no se pudo completar la web en este intento. Usa el contexto de la petición y el estado general del intento para dar una explicación útil, breve y específica cuando haya información suficiente. Distingue entre un problema temporal del servicio y una generación que no produjo una vista previa válida. Nunca inventes una causa, no culpes al usuario y no le pidas simplificar su idea sin una razón concreta. No expongas detalles internos, mensajes técnicos, nombres de modelos ni mecanismos de implementación. Mantén un tono humano, respetuoso y seguro, sin frases robóticas, exageradas ni disculpas repetitivas. Si corresponde, indica que puede reintentarse conservando su idea original. No afirmes que la web está creada ni que se ha probado." },
-                      { role: "user", content: `El usuario pidió crear esta web: ${question.slice(0, 3000)}. El intento de generación no produjo una vista previa utilizable. Redacta una explicación breve y natural para el usuario.` },
-                    ],
-                    temperature: 0.4,
-                    search: false,
-                    signal: request.signal,
-                    emit: (event) => { if (event.type === "delta") emit(event); },
+                  const invalidOutputReason = looksTruncated
+                    ? "La respuesta del modelo llegó incompleta y el intento de recuperación no pudo reconstruir el componente completo."
+                    : !match
+                      ? "El modelo respondió, pero no entregó el bloque de código React necesario para actualizar la vista previa."
+                      : !hasApp
+                        ? "La respuesta incluyó código, pero faltó el componente principal App() requerido por la vista previa."
+                        : "El código React recibido quedó incompleto y no se pudo validar como una web utilizable.";
+                  emit({
+                    type: "step",
+                    id: "react-web",
+                    kind: editingReactRequest ? "edit_web" : "create_web",
+                    label: editingReactRequest ? "No se pudo completar la edición" : "La respuesta no contiene una web válida",
+                    state: "fail",
                   });
-                  emit({ type: "step", id: "react-web", kind: "create_web", label: "Te explico qué pasó", state: "fail" });
-                  if (explanation.ok && explanation.text.trim()) {
-                    result = { ...explanation, usage: { in: (result.usage?.in ?? 0) + (explanation.usage?.in ?? 0), out: (result.usage?.out ?? 0) + (explanation.usage?.out ?? 0) } };
-                  } else {
-                    result = { ...result, ok: false, error: "react_generation:El primer intento no salió como esperaba. Puedes volver a intentarlo con una descripción más sencilla o dividir la web en partes." };
-                  }
+                  result = {
+                    ...result,
+                    ok: false,
+                    text: "",
+                    error: `react_invalid_output:${invalidOutputReason}${editingReactRequest ? " La versión anterior se conserva sin cambios." : ""}`,
+                  };
                 } else {
-                  emit({ type: "step", id: "react-web", kind: "create_web", label: "No se pudo completar el intento", state: "fail" });
-                  const friendly = result.error?.startsWith("provider:")
-                    ? "Ahora mismo el servicio de IA no está respondiendo correctamente. Tu solicitud no se ha perdido; inténtalo de nuevo dentro de un momento."
-                    : "Hubo un problema temporal mientras preparaba la web. Inténtalo otra vez en un momento.";
-                  result = { ...result, error: `react_generation:${friendly}` };
+                  const rawError = String(result.error ?? "unknown");
+                  const friendly = rawError === "paused"
+                    ? "Los modelos disponibles estuvieron temporalmente ocupados o limitados y no pudieron terminar la edición. La versión anterior se conserva."
+                    : rawError === "too_large"
+                      ? "La web existente y el contexto superan el límite que admite el modelo en una sola edición. No se aplicaron cambios y la versión anterior se conserva."
+                      : rawError === "aborted"
+                        ? "La edición se interrumpió antes de terminar. La versión anterior se conserva."
+                        : rawError.startsWith("provider:")
+                          ? "El proveedor de IA rechazó la solicitud o no pudo procesarla. La edición no se aplicó y la versión anterior se conserva."
+                          : `La edición no pudo completarse. Motivo recibido: ${rawError.slice(0, 220)}. La versión anterior se conserva.`;
+                  emit({
+                    type: "step",
+                    id: "react-web",
+                    kind: editingReactRequest ? "edit_web" : "create_web",
+                    label: editingReactRequest ? "Edición no completada" : "Generación no completada",
+                    state: "fail",
+                  });
+                  result = { ...result, text: "", error: `react_generation:${friendly}` };
                 }
               }
               if (editingImage && result.ok && images[0]) {
