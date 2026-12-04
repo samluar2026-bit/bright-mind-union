@@ -18,10 +18,10 @@ const MAX_LOGS = 150;
 function clean(value: unknown): string {
   const raw = value instanceof Error ? value.message : typeof value === "string" ? value : "Error sin mensaje";
   return raw
-    .replace(/Bearer\\s+[A-Za-z0-9._~-]+/gi, "Bearer [oculto]")
-    .replace(/\\b(sk-[A-Za-z0-9_-]{8,})\\b/g, "[clave oculta]")
-    .replace(/\\beyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\b/g, "[token oculto]")
-    .replace(/https?:\\/\\/[^\\s"'<>]+/gi, (url) => {
+    .replace(/Bearer\s+[A-Za-z0-9._~-]+/gi, "Bearer [oculto]")
+    .replace(/\b(sk-[A-Za-z0-9_-]{8,})\b/g, "[clave oculta]")
+    .replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, "[token oculto]")
+    .replace(/https?:\/\/[^\s"'<>]+/gi, (url) => {
       try {
         const parsed = new URL(url);
         return parsed.origin + parsed.pathname;
@@ -46,7 +46,7 @@ function inferReason(message: string): string | undefined {
   if (value.includes("http 403") || value.includes("forbidden")) return "El servidor rechazó el acceso por permisos o autorización.";
   if (value.includes("http 404")) return "La ruta solicitada no existe o no está disponible en este despliegue.";
   if (value.includes("http 429")) return "El servicio aplicó un límite de solicitudes o de uso.";
-  if (/http 5\\d\\d/.test(value)) return "El servidor o un servicio intermedio devolvió un error.";
+  if (/http 5\d\d/.test(value)) return "El servidor o un servicio intermedio devolvió un error.";
   if (value.includes("notallowederror") || value.includes("permission denied")) return "El navegador o el sistema no concedió el permiso solicitado.";
   if (value.includes("notfounderror")) return "No se encontró el dispositivo o recurso solicitado.";
   if (value.includes("notreadableerror")) return "El dispositivo existe, pero el navegador no pudo acceder a él; puede estar ocupado o bloqueado.";
