@@ -265,8 +265,8 @@ export const Route = createFileRoute("/api/ai")({
                 if (choice.decision.action === "analyze_video") {
                   videoAnalysisSelected = true;
                   chain = ["qwen/qwen3.8-27b", ...vision.filter((m) => m !== "qwen/qwen3.8-27b")];
-                  systemText += "\\nEl usuario pidió analizar el vídeo adjunto. Recibirás fotogramas representativos en orden cronológico con marcas de tiempo. Describe solo lo visible entre las muestras; aclara que el análisis se basa en esos fotogramas y no afirmes haber visto cada instante ni escuchado el audio.";
-                  if (choice.decision.explanation) emit({ type: "reasoning", text: choice.decision.explanation + "\\n" });
+                  systemText += "\nEl usuario pidió analizar el vídeo adjunto. Recibirás fotogramas representativos en orden cronológico con marcas de tiempo. Describe solo lo visible entre las muestras; aclara que el análisis se basa en esos fotogramas y no afirmes haber visto cada instante ni escuchado el audio.";
+                  if (choice.decision.explanation) emit({ type: "reasoning", text: choice.decision.explanation + "\n" });
                   emit({ type: "step", id: "video-analysis", kind: "video", label: "Analizando fotogramas con Qwen Vision", state: "run" });
                 } else {
                   images = [];
@@ -280,8 +280,8 @@ export const Route = createFileRoute("/api/ai")({
                 const decision = choice.decision;
                 if (decision.action === "create_music") {
                   creatingMusic = true;
-                  if (decision.explanation) emit({ type: "reasoning", text: decision.explanation + "\\n" });
-                  systemText += "\\n\nCOMPOSICIÓN MUSICAL SOLICITADA: entrega una composición original y reproducible en un único bloque bright-music con JSON válido y exactamente estas claves: title, style, bpm, notes, chords, lyrics. bpm entre 70 y 140; notes: 24-48 notas en notación C4, D4, F#4, Bb3; chords: 6-12 arrays de exactamente 3 notas válidas; lyrics: 4-8 líneas originales en el idioma del usuario. La melodía, armonía, ritmo y letra deben reflejar la intención y el contexto de la petición. No respondas con instrucciones, ejemplos ni solo una letra.\\n";
+                  if (decision.explanation) emit({ type: "reasoning", text: decision.explanation + "\n" });
+                  systemText += "\n\nCOMPOSICIÓN MUSICAL SOLICITADA: entrega una composición original y reproducible en un único bloque bright-music con JSON válido y exactamente estas claves: title, style, bpm, notes, chords, lyrics. bpm entre 70 y 140; notes: 24-48 notas en notación C4, D4, F#4, Bb3; chords: 6-12 arrays de exactamente 3 notas válidas; lyrics: 4-8 líneas originales en el idioma del usuario. La melodía, armonía, ritmo y letra deben reflejar la intención y el contexto de la petición. No respondas con instrucciones, ejemplos ni solo una letra.\n";
                 } else if (decision.action === "create_react" || decision.action === "edit_react") {
                   creatingReact = true;
                   let editingReact = decision.action === "edit_react" && hasExistingReact;
@@ -420,18 +420,20 @@ export const Route = createFileRoute("/api/ai")({
                     apiKey, chain,
                     messages: [
                       { role: "system", content: "Eres un compositor musical. Devuelve ÚNICAMENTE un bloque de código bright-music con un JSON válido y exactamente estas claves: title, style, bpm, notes, chords, lyrics. bpm entre 70 y 140; notes: 24-48 notas en notación C4, D4, F#4, Bb3; chords: 6-12 arrays de exactamente 3 notas; lyrics: 4-8 líneas originales en el idioma del usuario. No expliques, no des ejemplos ni describas cómo componer. Crea una composición reproducible que cumpla la petición original." },
-                      { role: "user", content: "Petición original y contexto: " + question.slice(0, 3000) + "\\nRespuesta anterior (úsala para conservar el estilo, no la repitas): " + result.text.slice(0, 1500) + "\\nGenera ahora la composición estructurada." }
+                      { role: "user", content: "Petición original y contexto: " + question.slice(0, 3000) + "\nRespuesta anterior (úsala para conservar el estilo, no la repitas): " + result.text.slice(0, 1500) + "\nGenera ahora la composición estructurada." }
                     ],
                     temperature: 0.5, search: false, signal: request.signal, emit: () => {},
                   });
-                  const recoveredBlock = recovery.ok ? /\\x60\\x60\\x60bright-music\\s*[\\s\\S]*?\\x60\\x60\\x60/i.exec(recovery.text) : null;
+                  const fence = String.fromCharCode(96).repeat(3);
+                  const recoveredPattern = new RegExp(fence + "bright-music\\\\s*([\\\\s\\\\S]*?)" + fence, "i");
+                  const recoveredBlock = recovery.ok ? recoveredPattern.exec(recovery.text) : null;
                   const recoveredValid = recoveredBlock && parseMusicBlock(recoveredBlock[0]).music;
                   if (recoveredBlock && recoveredValid) {
-                    result = { ...result, text: result.text + "\\n\\n" + recoveredBlock[0], usage: { in: (result.usage?.in ?? 0) + (recovery.usage?.in ?? 0), out: (result.usage?.out ?? 0) + (recovery.usage?.out ?? 0) } };
-                    emit({ type: "delta", text: "\\n\\n" + recoveredBlock[0] });
+                    result = { ...result, text: result.text + "\n\n" + recoveredBlock[0], usage: { in: (result.usage?.in ?? 0) + (recovery.usage?.in ?? 0), out: (result.usage?.out ?? 0) + (recovery.usage?.out ?? 0) } };
+                    emit({ type: "delta", text: "\n\n" + recoveredBlock[0] });
                     emit({ type: "step", id: "music-recovery", kind: "agent", label: "Composición musical preparada", state: "ok" });
                   } else {
-                    const notice = "\\n\\nNo pude preparar una composición reproducible en este intento. Puedes volver a intentarlo.";
+                    const notice = "\n\nNo pude preparar una composición reproducible en este intento. Puedes volver a intentarlo.";
                     result = { ...result, text: result.text + notice, usage: { in: (result.usage?.in ?? 0) + (recovery.usage?.in ?? 0), out: (result.usage?.out ?? 0) + (recovery.usage?.out ?? 0) } };
                     emit({ type: "delta", text: notice });
                     emit({ type: "step", id: "music-recovery", kind: "agent", label: "No se pudo preparar la composición", state: "fail" });
