@@ -436,7 +436,7 @@ export const Route = createFileRoute("/api/ai")({
                     result = { ...result, ok: true, text: (parsedMusic.text ? parsedMusic.text + "\n\n" : "") + recoveredBlock[0], usage: { in: (result.usage?.in ?? 0) + (recovery.usage?.in ?? 0), out: (result.usage?.out ?? 0) + (recovery.usage?.out ?? 0) } };
                     emit({ type: "step", id: "music-recovery", kind: "music", label: "Composición musical preparada", state: "ok" });
                   } else {
-                    result = { ...result, text: "", usage: { in: (result.usage?.in ?? 0) + (recovery.usage?.in ?? 0), out: (result.usage?.out ?? 0) + (recovery.usage?.out ?? 0) } };
+                    result = { ...result, ok: false, text: "", error: "music_format:La respuesta recuperada no contenía una composición válida.", usage: { in: (result.usage?.in ?? 0) + (recovery.usage?.in ?? 0), out: (result.usage?.out ?? 0) + (recovery.usage?.out ?? 0) } };
                     emit({ type: "step", id: "music-recovery", kind: "music", label: "Revisando cómo terminar la composición", state: "run" });
                   }
                 }
