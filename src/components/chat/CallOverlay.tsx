@@ -24,11 +24,16 @@ async function loadBrowserVoices(): Promise<SpeechSynthesisVoice[]> {
       if (settled) return;
       settled = true;
       window.clearTimeout(timeout);
-      synthesis.removeEventListener("voiceschanged", finish);
+      synthesis.removeEventListener("voiceschanged", handleVoicesChanged);
       resolve(synthesis.getVoices());
     };
-    const timeout = window.setTimeout(finish, 1500);
-    synthesis.addEventListener("voiceschanged", finish, { once: true });
+    const handleVoicesChanged = () => {
+      // Some Android engines dispatch an empty list first, then populate it later.
+      if (synthesis.getVoices().length > 0) finish();
+    };
+    const timeout = window.setTimeout(finish, 5000);
+    synthesis.addEventListener("voiceschanged", handleVoicesChanged);
+    if (synthesis.getVoices().length > 0) finish();
   });
 }
 
@@ -76,8 +81,11 @@ function speakWithBrowser(text: string, signal: AbortSignal): Promise<void> {
         ?? voices.find((voice) => voice.lang.toLowerCase().startsWith("es"));
       if (spanishVoice) utterance.voice = spanishVoice;
 
+      const spanishCount = voices.filter((voice) => /^es(?:-|$)/i.test(voice.lang)).length;
+      const languageSummary = [...new Set(voices.map((voice) => voice.lang).filter(Boolean))].slice(0, 12).join(",") || "ninguno";
       recordClientVoiceDiagnostic(
-        `Solicitud de voz enviada. vocesDisponibles=${voices.length}; vozElegida=${spanishVoice?.lang ?? "automática"}; speaking=${synthesis.speaking}; pending=${synthesis.pending}; paused=${synthesis.paused}`
+        `Solicitud de voz enviada. vocesDisponibles=${voices.length}; vocesEspañol=${spanishCount}; idiomas=${languageSummary}; vozElegida=${spanishVoice?.lang ?? "automática (es-PE)"}; speaking=${synthesis.speaking}; pending=${synthesis.pending}; paused=${synthesis.paused}`,
+        spanishCount ? "info" : "warning"
       );
 
       utterance.onstart = () => {
