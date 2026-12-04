@@ -1,7 +1,7 @@
 export type ClientErrorLog = {
   id: string;
   timestamp: string;
-  kind: "JavaScript" | "Promesa" | "Consola" | "HTTP";
+  kind: "JavaScript" | "Promesa" | "Consola" | "HTTP" | "Voz";
   message: string;
   location: string;
   route: string;
@@ -51,6 +51,15 @@ function writeLog(entry: Omit<ClientErrorLog, "id" | "timestamp" | "route">) {
   } catch {
     // Diagnostics must never interrupt the application.
   }
+}
+
+export function recordClientVoiceDiagnostic(message: string) {
+  if (typeof window === "undefined") return;
+  writeLog({
+    kind: "Voz",
+    message: clean(message),
+    location: window.location.pathname,
+  });
 }
 
 function safeLocation(value?: string): string {
