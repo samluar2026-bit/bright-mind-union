@@ -34,6 +34,9 @@ function LogsPage() {
     clearClientErrorLogs();
     refresh();
   };
+  const errors = logs.filter((log) => log.level === "error").length;
+  const warnings = logs.filter((log) => log.level === "warning").length;
+  const info = logs.filter((log) => log.level === "info").length;
 
   return (
     <AppShell>
@@ -46,7 +49,7 @@ function LogsPage() {
               </span>
               <div>
                 <h1 className="text-2xl font-bold">Logs de errores</h1>
-                <p className="text-sm text-muted-foreground">Diagnóstico del navegador en tiempo real</p>
+                <p className="text-sm text-muted-foreground">Diagnóstico automático y eventos en tiempo real</p>
               </div>
             </div>
           </div>
@@ -60,29 +63,36 @@ function LogsPage() {
           </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="glass rounded-2xl p-4">
-            <p className="text-sm text-muted-foreground">Errores guardados en este navegador</p>
+            <p className="text-sm text-muted-foreground">Registros totales</p>
             <p className="mt-1 text-3xl font-bold tabular-nums">{logs.length}</p>
           </div>
           <div className="glass rounded-2xl p-4">
-            <p className="flex items-center gap-2 text-sm text-muted-foreground">
-              <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" /> Captura activa
-            </p>
-            <p className="mt-1 text-sm font-medium">Los nuevos errores aparecen automáticamente</p>
+            <p className="text-sm text-muted-foreground">Errores</p>
+            <p className="mt-1 text-3xl font-bold tabular-nums">{errors}</p>
+          </div>
+          <div className="glass rounded-2xl p-4">
+            <p className="text-sm text-muted-foreground">Advertencias</p>
+            <p className="mt-1 text-3xl font-bold tabular-nums">{warnings}</p>
+          </div>
+          <div className="glass rounded-2xl p-4">
+            <p className="text-sm text-muted-foreground">Información</p>
+            <p className="mt-1 text-3xl font-bold tabular-nums">{info}</p>
           </div>
         </div>
 
         <div className="rounded-2xl border border-amber-500/25 bg-amber-500/5 p-4 text-sm text-muted-foreground">
-          <p className="font-semibold text-foreground">Alcance del registro</p>
-          <p className="mt-1">Se registran errores JavaScript, promesas rechazadas, llamadas a console.error y respuestas HTTP fallidas detectadas por esta pestaña. Los registros se guardan solo en este navegador. No son los registros internos del servidor ni muestran errores que el navegador no pueda observar.</p>
+          <p className="font-semibold text-foreground">Qué comprueba automáticamente</p>
+          <p className="mt-1">Al abrir la aplicación se revisa silenciosamente si el navegador ofrece síntesis de voz, voces instaladas, grabación, micrófono y AudioContext. No activa el micrófono ni reproduce sonidos. Durante el uso también registra el inicio, fin, cancelación y errores de lectura, dictado y llamadas.</p>
+          <p className="mt-2">Los motivos mostrados son diagnósticos probables basados en los eventos disponibles, no una garantía de la causa raíz. Los registros se guardan solo en este navegador y no incluyen el contenido del audio ni el texto hablado.</p>
         </div>
 
         {logs.length === 0 ? (
           <div className="glass rounded-2xl px-5 py-12 text-center">
             <CheckCircle2 className="mx-auto h-9 w-9 text-emerald-500" />
-            <h2 className="mt-3 font-semibold">No se han detectado errores</h2>
-            <p className="mt-1 text-sm text-muted-foreground">Mientras uses esta pestaña, los errores que se detecten aparecerán aquí.</p>
+            <h2 className="mt-3 font-semibold">No se han detectado eventos</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Los diagnósticos aparecerán aquí mientras uses esta pestaña.</p>
           </div>
         ) : (
           <div className="space-y-3">
@@ -98,13 +108,20 @@ function LogsPage() {
 
 function ErrorCard({ log }: { log: ClientErrorLog }) {
   const date = new Date(log.timestamp);
+  const levelLabel = log.level === "error" ? "Error" : log.level === "warning" ? "Advertencia" : "Información";
+  const levelClass = log.level === "error"
+    ? "bg-destructive/10 text-destructive"
+    : log.level === "warning"
+      ? "bg-amber-500/10 text-amber-600"
+      : "bg-muted text-muted-foreground";
+
   return (
-    <article className="glass overflow-hidden rounded-2xl border border-destructive/15 p-4">
+    <article className="glass overflow-hidden rounded-2xl border border-border/60 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <AlertTriangle className="h-4 w-4 text-destructive" />
+          <AlertTriangle className={`h-4 w-4 ${log.level === "error" ? "text-destructive" : log.level === "warning" ? "text-amber-500" : "text-muted-foreground"}`} />
           <span className="text-sm font-semibold">{log.kind}</span>
-          <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-destructive">Error</span>
+          <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${levelClass}`}>{levelLabel}</span>
         </div>
         <span className="flex items-center gap-1 text-xs text-muted-foreground">
           <Clock3 className="h-3.5 w-3.5" />
@@ -112,6 +129,12 @@ function ErrorCard({ log }: { log: ClientErrorLog }) {
         </span>
       </div>
       <p className="mt-3 break-words text-sm">{log.message}</p>
+      {log.reason && (
+        <div className="mt-3 rounded-lg bg-muted/60 p-3">
+          <p className="text-xs font-semibold text-foreground">Motivo probable</p>
+          <p className="mt-1 break-words text-xs text-muted-foreground">{log.reason}</p>
+        </div>
+      )}
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-border/60 pt-3 text-xs text-muted-foreground">
         <span>Ruta: {log.route}</span>
         <span>Origen: {log.location}</span>
