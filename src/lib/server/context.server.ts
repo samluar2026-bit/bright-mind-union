@@ -15,7 +15,7 @@ export const estimateTokens = (s: string) => Math.ceil(s.length / charsPerToken)
 export const tokensToChars = (t: number) => Math.floor(t * charsPerToken);
 
 /** Usable input tokens per request (keeps room for the provider's own accounting). */
-export const inputBudget = () => Math.max(1500, Math.min(Math.floor(getTpmLimit() * 0.7), 100_000));
+export const inputBudget = (mode: "default" | "react" = "default") => Math.max(1500, Math.min(Math.floor(getTpmLimit() * (mode === "react" ? 0.9 : 0.7)), 100_000));
 
 /** Called after a "request too large" answer: calibrate the token estimate. */
 export function calibrate(estimated: number, requested: number) {
