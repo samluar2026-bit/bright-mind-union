@@ -1,3 +1,5 @@
+import { recordClientVoiceDiagnostic } from "@/lib/client-error-logs";
+
 export const VOICE_PITCH = 1.10;
 export const VOICE_RATE = 1.08;
 const LOCALES = ["es-PE", "es-419", "es-US", "es-MX", "es-ES"];
@@ -44,7 +46,8 @@ function waitForVoices(speech: SpeechSynthesis): Promise<SpeechSynthesisVoice[]>
 
 export function speakSpanish(text: string, onEnd: () => void, onError: () => void) {
   const speech = window.speechSynthesis;
-  if (!speech) { onError(); return; }
+  if (!speech) { recordClientVoiceDiagnostic("Lectura normal: speechSynthesis no está disponible.", "error"); onError(); return; }
+  recordClientVoiceDiagnostic(`Lectura normal solicitada. textoCaracteres=${text.length}; speaking=${speech.speaking}; pending=${speech.pending}; paused=${speech.paused}`);
 
   const requestId = ++activeSpeechId;
   currentUtterance = null;
