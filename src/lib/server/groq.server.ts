@@ -194,7 +194,7 @@ export async function runEngine(opts: {
           continue;
         }
         if (s === 429 || s >= 500 || s === 498) {
-          if (s === 429 && /insufficient_quota|quota[_ -]?(?:exceeded|limit)|billing|tokens per (?:day|month)|requests per (?:day|month)|daily[_ -]?limit/i.test(errBody)) {
+          if (s === 429 && /insufficient_quota|quota[_ -]?(?:exceeded|limit)|rate[_ -]?limit[_ -]?exceeded|rate limit reached|limit reached|billing|tokens per (?:day|month)|requests per (?:day|month)|daily[_ -]?limit/i.test(errBody)) {
             emit({ type: "quota_warning", provider: isGemini(model) ? "Gemini" : "Groq" });
           }
           cooldown.set(model, Date.now() + Math.min(parseRetryAfter(res, errBody), 120_000));
