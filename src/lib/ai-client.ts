@@ -69,6 +69,7 @@ export async function streamAi(req: AiRequest, h: AiHandlers, signal: AbortSigna
       });
     } catch (e) {
       if (signal.aborted) break;
+      if (req.call) throw new AiError("call_connection", "La conexión de la llamada se interrumpió.");
       attempt++;
       h.onStatus?.("waiting", { retryIn: Math.min(5 * attempt, 30) });
       await wait(Math.min(5000 * attempt, 30_000), signal);
@@ -82,6 +83,7 @@ export async function streamAi(req: AiRequest, h: AiHandlers, signal: AbortSigna
       } catch {
         /* not json */
       }
+      if (req.call) throw new AiError(payload.error ?? `http_${res.status}`, payload.message ?? `Error ${res.status}`);
       if (res.status >= 500 && payload.error !== "not_configured" && payload.error !== "provider_disabled") {
         attempt++;
         h.onStatus?.("waiting", { retryIn: Math.min(5 * attempt, 30) });
@@ -120,6 +122,7 @@ export async function streamAi(req: AiRequest, h: AiHandlers, signal: AbortSigna
               h.onReasoning?.(ev["text"]);
               break;
             case "status":
+              if (req.call && ev["state"] === "waiting") throw new AiError("call_unavailable", "Los modelos no pudieron completar la llamada.");
               h.onStatus?.(ev["state"], { model: ev["model"], detail: ev["detail"], retryIn: ev["retryIn"] });
               break;
             case "model":
@@ -140,6 +143,7 @@ export async function streamAi(req: AiRequest, h: AiHandlers, signal: AbortSigna
               finished = true;
               break;
             case "paused":
+              if (req.call) throw new AiError("call_paused", "La respuesta de voz no pudo completarse.");
               pausedFor = Number(ev["retryIn"] ?? 15);
               break;
             case "quota_warning":
@@ -153,6 +157,7 @@ export async function streamAi(req: AiRequest, h: AiHandlers, signal: AbortSigna
     } catch (e) {
       if (e instanceof AiError) throw e;
       if (signal.aborted) break;
+      if (req.call) throw new AiError("call_stream_interrupted", "La respuesta de voz se interrumpió.");
       pausedFor = 5; // connection dropped: resume
     }
     if (finished) {
@@ -160,6 +165,7 @@ export async function streamAi(req: AiRequest, h: AiHandlers, signal: AbortSigna
       return { text, model, sources };
     }
     if (signal.aborted) break;
+    if (req.call) throw new AiError("call_incomplete", "La respuesta de voz terminó sin completarse.");
     // Quota exhausted everywhere or connection dropped: keep "preparing", wait and resume.
     h.onStatus?.("waiting", { retryIn: pausedFor || 10 });
     await wait((pausedFor || 10) * 1000, signal);
