@@ -31,6 +31,16 @@ describe("browser music composition", () => {
     expect(parseStoredMusic({ kind: "music", ...music })).toEqual(music);
   });
 
+
+  it("uses a later repaired composition when an earlier music block is malformed", () => {
+    const fence = String.fromCharCode(96).repeat(3);
+    const raw = "Primera respuesta.\\n" + fence + "bright-music\\n{ inválido }\\n" + fence +
+      "\\n" + fence + "bright-music\\n" + JSON.stringify(music) + "\\n" + fence;
+    const parsed = parseMusicBlock(raw);
+    expect(parsed.music).toEqual(music);
+    expect(parsed.text).toContain("Primera respuesta.");
+  });
+
   it("rejects malformed or incomplete composition data", () => {
     expect(parseStoredMusic({ kind: "music", title: "Sin notas", bpm: 100 })).toBeUndefined();
   });
