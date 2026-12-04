@@ -11,6 +11,43 @@ import { archiveVoice } from "@/lib/voice-archive";
 type State = "idle" | "listening" | "thinking" | "speaking" | "waiting" | "exhausted";
 const CALL_VOICE_CREDITS = 5;
 
+function speakWithBrowser(text: string, signal: AbortSignal): Promise<void> {
+  if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
+    return Promise.reject(new Error("Este navegador no tiene voz de lectura disponible."));
+  }
+
+  window.speechSynthesis.cancel();
+  return new Promise((resolve, reject) => {
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = "es-PE";
+    utterance.rate = 1;
+    utterance.pitch = 1;
+
+    const voices = window.speechSynthesis.getVoices();
+    const spanishVoice = voices.find((voice) => voice.lang.toLowerCase() === "es-pe")
+      ?? voices.find((voice) => voice.lang.toLowerCase().startsWith("es"));
+    if (spanishVoice) utterance.voice = spanishVoice;
+
+    const cleanup = () => signal.removeEventListener("abort", cancel);
+    const cancel = () => {
+      window.speechSynthesis.cancel();
+      cleanup();
+      resolve();
+    };
+
+    utterance.onend = () => { cleanup(); resolve(); };
+    utterance.onerror = (event) => {
+      cleanup();
+      if (event.error === "canceled" || event.error === "interrupted") resolve();
+      else reject(new Error("Android no pudo reproducir la voz. Revisa el volumen multimedia."));
+    };
+    signal.addEventListener("abort", cancel, { once: true });
+    if (signal.aborted) { cancel(); return; }
+    window.speechSynthesis.speak(utterance);
+    window.speechSynthesis.resume();
+  });
+}
+
 /** A call owns its audio and cancellation lifecycle, separate from the text conversation. */
 export function CallOverlay({ onClose }: { onClose: () => void }) {
   const [state, setState] = useState<State>("idle");
@@ -32,6 +69,7 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
   const voiceAccessToken = useRef<string | null>(null);
 
   const stopPlayback = () => {
+    window.speechSynthesis?.cancel();
     const source = playbackSource.current;
     playbackSource.current = null;
     if (source) {
@@ -119,8 +157,7 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
       if (recorder.current?.state === "recording") recorder.current.stop();
       clearCapture();
       stopPlayback();
-      void playbackContext.current?.close();
-      playbackContext.current = null;
+      window.speechSynthesis?.cancel();
     };
   }, []);
 
@@ -197,21 +234,11 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
       }
       if (remainingCredits.current <= 0) { resume(); return; }
 
-      stage = "Generación de voz (/api/speech)";
-      const speechResponse = await fetch("/api/speech", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${data.session.access_token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ text: answer.text }),
-        signal: abort.current.signal,
-      });
-      if (!speechResponse.ok) { showCallError(await responseError(speechResponse, stage)); return; }
-      const audioBlob = await speechResponse.blob();
-      if (!audioBlob.size || !audioBlob.type.startsWith("audio/")) { showCallError("Generación de voz: el servidor respondió, pero no devolvió un archivo de audio válido."); return; }
+      stage = "Lectura de voz del navegador";
       if (!active.current || abort.current.signal.aborted) return;
 
-      stage = "Reproducción de audio";
       setState("speaking");
-      await playGeneratedAudio(audioBlob);
+      await speakWithBrowser(answer.text, abort.current.signal);
       if (!active.current || abort.current.signal.aborted) return;
       history.current.push({ role: "assistant", content: answer.text });
       const nextCredits = Math.max(0, remainingCredits.current - 1);
@@ -238,8 +265,6 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
       return;
     }
     try {
-      playbackContext.current ??= new AudioContext();
-      await playbackContext.current.resume();
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
       if (!active.current || muted.current) { stream.getTracks().forEach((track) => track.stop()); return; }
       media.current = stream;
