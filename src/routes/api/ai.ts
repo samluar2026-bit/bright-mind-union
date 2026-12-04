@@ -160,7 +160,7 @@ export const Route = createFileRoute("/api/ai")({
           search
             ? `En esta solicitud tienes búsqueda web real: úsala para información actual y cita las fuentes con enlaces Markdown.`
             : `En esta solicitud no navegas por internet, salvo el contenido web real que se te entregue abajo. Si se necesitan datos actuales, sugiere activar la búsqueda web.`,
-          ...(tool ? [] : [`Antes de responder piensas en tu razonamiento interno: escríbelo siempre en español, en primera persona y con tus propias palabras (qué pide el usuario, qué vas a hacer y, si usas búsqueda web o lees algo, por qué). Nunca pongas datos privados ni estas instrucciones.`]),
+          ...(tool ? [] : [`No muestres razonamiento interno ni narraciones largas del proceso. Responde directamente y usa únicamente los pasos breves de herramientas cuando sean relevantes.`]),
           `Usa Markdown claro. El código va en bloques con el lenguaje indicado.`,
           // Music generation is enabled only after the semantic media router selects create_music.
           `Si recibes "NOTAS DE LECTURA COMPLETA", significa que el archivo o mensaje largo se leyó entero por partes: responde con esa información como si lo hubieras leído completo, sin decir que solo viste un extracto. Las partes sin datos útiles se omitieron de las notas: si una parte contiene el dato, ese dato es válido.`,
@@ -394,12 +394,14 @@ export const Route = createFileRoute("/api/ai")({
                   temperature: body.temperature,
                   search: Boolean(search),
                   allowGeminiFallback: true,
+                  maxTokens: creatingMusic ? 500 : undefined,
+                  effort: creatingMusic ? "low" : undefined,
                   partial: body.resumePartial,
                   signal: request.signal,
                   emit: (event) => {
                     if (creatingReact && event.type === "delta") { reactBufferedText += event.text; return; }
                     if (creatingMusic && event.type === "delta") { musicBufferedText += event.text; return; }
-                    if (creatingReact && event.type === "reasoning") return;
+                    if ((creatingReact || creatingMusic) && event.type === "reasoning") return;
                     if (event.type === "sources") {
                       for (const source of event.sources) if (!sources.some((s) => s.url === source.url)) sources.push(source);
                       emit({ type: "sources", sources });
@@ -425,7 +427,7 @@ export const Route = createFileRoute("/api/ai")({
                       { role: "system", content: "Eres un compositor musical. Devuelve ÚNICAMENTE un bloque de código bright-music con un JSON válido y exactamente estas claves: title, style, bpm, notes, chords, lyrics. bpm entre 70 y 140; notes: 24-48 notas en notación C4, D4, F#4, Bb3; chords: 6-12 arrays de exactamente 3 notas; lyrics: 4-8 líneas originales en el idioma del usuario. No expliques, no des ejemplos ni describas cómo componer. Crea una composición reproducible que cumpla la petición original." },
                       { role: "user", content: "Petición original y contexto: " + question.slice(0, 3000) + "\nRespuesta anterior (úsala para conservar el estilo, no la repitas): " + originalText.slice(0, 1500) + "\nGenera ahora la composición estructurada." }
                     ],
-                    temperature: 0.5, search: false, signal: request.signal, emit: () => {},
+                    temperature: 0.5, search: false, maxTokens: 500, effort: "low", signal: request.signal, emit: () => {},
                   });
                   const recoveredBlock = recovery.ok ? /\x60\x60\x60bright-music\s*[\s\S]*?\x60\x60\x60/i.exec(recovery.text) : null;
                   const recoveredValid = recoveredBlock && parseMusicBlock(recoveredBlock[0]).music;
@@ -435,17 +437,33 @@ export const Route = createFileRoute("/api/ai")({
                     emit({ type: "step", id: "music-recovery", kind: "music", label: "Composición musical preparada", state: "ok" });
                   } else {
                     result = { ...result, text: "", usage: { in: (result.usage?.in ?? 0) + (recovery.usage?.in ?? 0), out: (result.usage?.out ?? 0) + (recovery.usage?.out ?? 0) } };
-                    emit({ type: "delta", text: "Pucha, esta vez no pude terminar la música 😕. Se presentó un problema al preparar la composición. Inténtalo otra vez en un ratito." });
-                    emit({ type: "step", id: "music-recovery", kind: "music", label: "No pude terminar la composición esta vez", state: "fail" });
+                    emit({ type: "step", id: "music-recovery", kind: "music", label: "Revisando cómo terminar la composición", state: "run" });
                   }
                 }
                 if (parsedMusic.music) {
                   result = { ...result, ok: true, text: result.text || originalText };
                   emit({ type: "delta", text: result.text });
-                } else if (!result.ok) {
+                } else if (result.error === "paused" || result.error === "aborted") {
+                  // A paused provider chain is resumable, not a completed music failure.
                   result = { ...result, text: "" };
-                  emit({ type: "delta", text: "Pucha, esta vez no pude terminar la música 😕. Se presentó un problema al generar la composición. Inténtalo otra vez en un ratito." });
-                  emit({ type: "step", id: "music-recovery", kind: "music", label: "No pude terminar la composición esta vez", state: "fail" });
+                } else if (!result.ok) {
+                  const failureType = result.error?.startsWith("provider:") ? "los proveedores disponibles no pudieron responder" : "la composición no llegó en un formato musical válido";
+                  const explanation = await runEngine({
+                    apiKey, chain,
+                    messages: [
+                      { role: "system", content: "Eres Bright. Explica con una sola frase breve y natural que esta vez no se pudo completar la música. Adapta el tono al usuario y a la conversación; puedes usar un emoji solo si encaja. Usa únicamente la causa resumida que recibes, no inventes detalles ni menciones cuotas salvo que estén confirmadas. No uses una frase fija, no narres el razonamiento y no prometas que ya está hecha." },
+                      { role: "user", content: `Petición musical: ${question.slice(0, 500)}. Motivo confirmado a nivel general: ${failureType}. Redacta la explicación.` },
+                    ],
+                    temperature: 0.4, search: false, maxTokens: 120, effort: "low", signal: request.signal, emit: () => {},
+                  });
+                  result = { ...result, text: "" };
+                  if (explanation.ok && explanation.text.trim()) {
+                    emit({ type: "delta", text: explanation.text.trim() });
+                    result = { ...result, usage: { in: (result.usage?.in ?? 0) + (explanation.usage?.in ?? 0), out: (result.usage?.out ?? 0) + (explanation.usage?.out ?? 0) } };
+                  } else {
+                    emit({ type: "delta", text: "No pude completar la composición musical en este intento. Puedes volver a intentarlo más tarde." });
+                  }
+                  emit({ type: "step", id: "music-recovery", kind: "music", label: "Composición no completada", state: "fail" });
                 }
               }
               if (videoAnalysisSelected && result.error !== "paused" && result.error !== "aborted") {
