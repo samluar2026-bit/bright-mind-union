@@ -50,8 +50,10 @@ function inferReason(message: string): string | undefined {
   if (value.includes("notallowederror") || value.includes("permission denied")) return "El navegador o el sistema no concedió el permiso solicitado.";
   if (value.includes("notfounderror")) return "No se encontró el dispositivo o recurso solicitado.";
   if (value.includes("notreadableerror")) return "El dispositivo existe, pero el navegador no pudo acceder a él; puede estar ocupado o bloqueado.";
+  if (value.includes("speechsynthesis no está disponible")) return "Este navegador no ofrece la API de síntesis de voz.";
+  if (value.includes("mediarecorder") && value.includes("no disponible")) return "Este navegador no ofrece la API necesaria para grabar audio.";
   if (value.includes("no llegó onstart") || value.includes("onstart")) return "El motor de voz no confirmó el inicio de la reproducción.";
-  if (value.includes("voices disponibles=0") || value.includes("no se pudieron cargar las voces")) return "El navegador no entregó voces instaladas al sistema de síntesis.";
+  if (value.includes("voces=0") || value.includes("voces disponibles=0") || value.includes("no se pudieron cargar las voces")) return "El navegador no entregó voces instaladas al sistema de síntesis.";
   if (value.includes("network")) return "El motor o servicio informó un problema de red.";
   return undefined;
 }
