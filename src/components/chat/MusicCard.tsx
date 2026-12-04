@@ -69,11 +69,17 @@ export function MusicCard({ spec }: { spec: MusicSpec }) {
           <p className="truncate text-sm font-semibold">{spec.title}</p>
           <p className="truncate text-xs text-muted-foreground">{spec.style} · {spec.bpm} BPM</p>
         </div>
-        <button type="button" onClick={playing ? stop : play} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground hover:opacity-90" aria-label={playing ? "Detener canción" : "Reproducir canción"}>
-          {playing ? <Square className="h-4 w-4 fill-current" /> : <Play className="h-4 w-4 fill-current" />}
-        </button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button type="button" onClick={play} disabled={playing} className="grid h-10 w-10 place-items-center rounded-full bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-40" aria-label="Reproducir canción">
+            <Play className="h-4 w-4 fill-current" />
+          </button>
+          <button type="button" onClick={stop} disabled={!playing} className="grid h-10 w-10 place-items-center rounded-full border text-muted-foreground hover:bg-accent disabled:opacity-40" aria-label="Detener canción">
+            <Square className="h-4 w-4 fill-current" />
+          </button>
+        </div>
       </div>
       <audio ref={audioRef} src={audioUrl} preload="auto" className="hidden" onEnded={() => { setPlaying(false); if ("speechSynthesis" in window) window.speechSynthesis.cancel(); }} />
+      {error && <p className="mt-2 text-xs text-destructive">{error}</p>}
       <details className="mt-3 border-t pt-3">
         <summary className="cursor-pointer text-xs font-medium text-muted-foreground">Ver letra</summary>
         <p className="mt-2 whitespace-pre-line text-sm leading-relaxed">{spec.lyrics}</p>
