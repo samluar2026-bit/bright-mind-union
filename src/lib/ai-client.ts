@@ -24,6 +24,7 @@ export type AiHandlers = {
   onModel?: (model: string) => void;
   onSources?: (s: Source[]) => void;
   onStep?: (s: Step) => void;
+  onQuotaWarning?: (provider: string) => void;
 };
 
 export class AiError extends Error {
@@ -140,6 +141,9 @@ export async function streamAi(req: AiRequest, h: AiHandlers, signal: AbortSigna
               break;
             case "paused":
               pausedFor = Number(ev["retryIn"] ?? 15);
+              break;
+            case "quota_warning":
+              h.onQuotaWarning?.(String(ev["provider"] ?? "un proveedor"));
               break;
             case "error":
               throw new AiError(ev["code"], ev["message"]);
