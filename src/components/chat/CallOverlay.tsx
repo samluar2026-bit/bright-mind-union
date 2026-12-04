@@ -173,6 +173,7 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
   };
 
   const showCallError = (message: string) => {
+    recordClientVoiceDiagnostic(`Llamada: error en el flujo. ${message}`, "error");
     if (!active.current) return;
     muted.current = true;
     abort.current.abort();
@@ -196,9 +197,11 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
 
   const playGeneratedAudio = async (blob: Blob) => {
     const context = playbackContext.current;
-    if (!context) throw new Error("Audio playback is unavailable.");
+    if (!context) { recordClientVoiceDiagnostic("Llamada: no existe AudioContext para reproducir audio.", "error"); throw new Error("Audio playback is unavailable."); }
+    recordClientVoiceDiagnostic(`Llamada: preparando audio. bytes=${blob.size}; tipo=${blob.type || "desconocido"}; estadoAudio=${context.state}`);
     await context.resume();
     const buffer = await context.decodeAudioData(await blob.arrayBuffer());
+    recordClientVoiceDiagnostic(`Llamada: audio decodificado. duración=${buffer.duration.toFixed(2)}s; canales=${buffer.numberOfChannels}; sampleRate=${buffer.sampleRate}`);
     if (!active.current || abort.current.signal.aborted) return;
     const source = context.createBufferSource();
     source.buffer = buffer;
@@ -209,7 +212,7 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
         if (playbackSource.current === source) playbackSource.current = null;
         resolve();
       };
-      try { source.start(0); } catch (error) { reject(error); }
+      try { source.start(0); recordClientVoiceDiagnostic("Llamada: reproducción de AudioBuffer iniciada."); } catch (error) { recordClientVoiceDiagnostic(`Llamada: no se pudo iniciar AudioBuffer. ${error instanceof Error ? error.message : String(error)}`, "error"); reject(error); }
     });
   };
 
@@ -268,6 +271,7 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
       if (!response.ok) { showCallError(await responseError(response, stage)); return; }
       const result = await response.json() as { text?: string };
       const text = result.text?.trim() ?? "";
+      recordClientVoiceDiagnostic(`Llamada: transcripción recibida. caracteres=${text.length}; bytesAudio=${blob.size}`);
       if (!active.current || abort.current.signal.aborted) return;
       if (!text) { showCallError("Transcripción: el servidor recibió el audio, pero no detectó palabras. Mantén pulsado el micrófono y habla más cerca."); return; }
 
@@ -333,6 +337,7 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined" || typeof AudioContext === "undefined") {
       muted.current = true;
       const reason = "Este navegador no permite llamadas con voz.";
+      recordClientVoiceDiagnostic(`Llamada no disponible: getUserMedia=${Boolean(navigator.mediaDevices?.getUserMedia)}; MediaRecorder=${typeof MediaRecorder !== "undefined"}; AudioContext=${typeof AudioContext !== "undefined"}`, "error");
       setErrorMessage(reason);
       toast.error(reason);
       setState("idle");
@@ -340,11 +345,13 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      recordClientVoiceDiagnostic(`Llamada: micrófono concedido. pistasAudio=${stream.getAudioTracks().length}; estado=${stream.getAudioTracks()[0]?.readyState ?? "sin pista"}`);
       if (!active.current || muted.current) { stream.getTracks().forEach((track) => track.stop()); return; }
       media.current = stream;
       const context = new AudioContext();
       audio.current = context;
       await context.resume();
+      recordClientVoiceDiagnostic(`Llamada: AudioContext creado. estado=${context.state}; sampleRate=${context.sampleRate}`);
       const analyser = context.createAnalyser();
       analyser.fftSize = 1024;
       context.createMediaStreamSource(stream).connect(analyser);
@@ -353,15 +360,21 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
       recorder.current = rec;
       const chunks: Blob[] = [];
       rec.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+      rec.onerror = (event) => {
+        const detail = "error" in event ? String((event as Event & { error?: { name?: string; message?: string } }).error?.name ?? (event as Event & { error?: { message?: string } }).error?.message ?? "error de grabación") : "error de grabación";
+        recordClientVoiceDiagnostic(`Llamada: MediaRecorder notificó ${detail}.`, "error");
+      };
       rec.onstop = () => {
         clearCapture();
         if (active.current && !muted.current) {
           const recording = new Blob(chunks, { type: rec.mimeType || "audio/webm" });
+          recordClientVoiceDiagnostic(`Llamada: grabación terminada. fragmentos=${chunks.length}; bytes=${recording.size}; mime=${recording.type || "desconocido"}`);
           if (recording.size >= 200) void respond(recording);
-          else resume();
+          else { recordClientVoiceDiagnostic("Llamada: grabación demasiado pequeña para transcribir.", "warning"); resume(); }
         }
       };
       rec.start(250);
+      recordClientVoiceDiagnostic(`Llamada: grabadora iniciada. mime=${rec.mimeType || mimeType || "automático"}; estado=${rec.state}`);
       setState("listening");
       const samples = new Uint8Array(analyser.fftSize);
       const began = Date.now();
@@ -395,7 +408,8 @@ export function CallOverlay({ onClose }: { onClose: () => void }) {
       };
       // A timer keeps listening even when the browser pauses animation frames.
       frame.current = window.setInterval(check, 100);
-    } catch {
+    } catch (error) {
+      recordClientVoiceDiagnostic(`Llamada: fallo al preparar micrófono o grabadora. ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`, "error");
       clearCapture();
       muted.current = true;
       if (active.current) setState("idle");
