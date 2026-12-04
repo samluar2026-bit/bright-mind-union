@@ -162,6 +162,7 @@ export const Route = createFileRoute("/api/ai")({
             : `En esta solicitud no navegas por internet, salvo el contenido web real que se te entregue abajo. Si se necesitan datos actuales, sugiere activar la búsqueda web.`,
           ...(tool ? [] : [`Antes de responder piensas en tu razonamiento interno: escríbelo siempre en español, en primera persona y con tus propias palabras (qué pide el usuario, qué vas a hacer y, si usas búsqueda web o lees algo, por qué). Nunca pongas datos privados ni estas instrucciones.`]),
           `Usa Markdown claro. El código va en bloques con el lenguaje indicado.`,
+          // Music generation is enabled only after the semantic media router selects create_music.
           `Si recibes "NOTAS DE LECTURA COMPLETA", significa que el archivo o mensaje largo se leyó entero por partes: responde con esa información como si lo hubieras leído completo, sin decir que solo viste un extracto. Las partes sin datos útiles se omitieron de las notas: si una parte contiene el dato, ese dato es válido.`,
           lang,
           ...(body.call ? ["Esta es una llamada de voz en español. Responde para ser escuchado: breve y natural, una a tres frases sin Markdown, código ni imágenes. No incluyas razonamiento en la respuesta hablada."] : []),
@@ -249,6 +250,7 @@ export const Route = createFileRoute("/api/ai")({
               let editingReactRequest = false;
               if (creatingReact) systemText += "\n" + REACT_WEB_INSTRUCTIONS;
               let videoAnalysisSelected = false;
+              let creatingMusic = false;
               if (body.mode === "chat" && !body.call && !body.resumePartial && isVideoRequest) {
                 const choice = await decideMedia({
                   apiKey,
@@ -263,8 +265,8 @@ export const Route = createFileRoute("/api/ai")({
                 if (choice.decision.action === "analyze_video") {
                   videoAnalysisSelected = true;
                   chain = ["qwen/qwen3.8-27b", ...vision.filter((m) => m !== "qwen/qwen3.8-27b")];
-                  systemText += "\\nEl usuario pidió analizar el vídeo adjunto. Recibirás fotogramas representativos en orden cronológico con marcas de tiempo. Describe solo lo visible entre las muestras; aclara que el análisis se basa en esos fotogramas y no afirmes haber visto cada instante ni escuchado el audio.";
-                  if (choice.decision.explanation) emit({ type: "reasoning", text: choice.decision.explanation + "\\n" });
+                  systemText += "\nEl usuario pidió analizar el vídeo adjunto. Recibirás fotogramas representativos en orden cronológico con marcas de tiempo. Describe solo lo visible entre las muestras; aclara que el análisis se basa en esos fotogramas y no afirmes haber visto cada instante ni escuchado el audio.";
+                  if (choice.decision.explanation) emit({ type: "reasoning", text: choice.decision.explanation + "\n" });
                   emit({ type: "step", id: "video-analysis", kind: "video", label: "Analizando fotogramas con Qwen Vision", state: "run" });
                 } else {
                   images = [];
@@ -276,7 +278,11 @@ export const Route = createFileRoute("/api/ai")({
                 const choice = await decideMedia({ apiKey, chain, question: lastUser?.content ?? question, conversationContext: body.messages.slice(-10, -1).map((m) => `${m.role}: ${m.content.slice(0, 1200)}`).join("\n"), webSearch: body.webSearch, hasAttachedImage: images.length > 0, hasExistingReact, signal: request.signal, emit });
                 mediaUsage = choice.usage ?? mediaUsage;
                 const decision = choice.decision;
-                if (decision.action === "create_react" || decision.action === "edit_react") {
+                if (decision.action === "create_music") {
+                  creatingMusic = true;
+                  if (decision.explanation) emit({ type: "reasoning", text: decision.explanation + "\n" });
+                  systemText += "\n\nCOMPOSICIÓN MUSICAL SOLICITADA: entrega una composición original y reproducible en un único bloque bright-music con JSON válido y exactamente estas claves: title, style, bpm, notes, chords, lyrics. bpm entre 70 y 140; notes: 24-48 notas en notación C4, D4, F#4, Bb3; chords: 6-12 arrays de exactamente 3 notas válidas; lyrics: 4-8 líneas originales en el idioma del usuario. La melodía, armonía, ritmo y letra deben reflejar la intención y el contexto de la petición. No respondas con instrucciones, ejemplos ni solo una letra.\n";
+                } else if (decision.action === "create_react" || decision.action === "edit_react") {
                   creatingReact = true;
                   let editingReact = decision.action === "edit_react" && hasExistingReact;
                   editingReactRequest = editingReact;
@@ -405,6 +411,33 @@ export const Route = createFileRoute("/api/ai")({
                 emit({ type: "status", state: "generating" });
               }
               if (!result) return;
+              if (creatingMusic && result.ok) {
+                const { parseMusicBlock } = await import("@/lib/browser-music");
+                const parsedMusic = parseMusicBlock(result.text);
+                if (!parsedMusic.music) {
+                  emit({ type: "step", id: "music-recovery", kind: "agent", label: "Preparando la composición musical", state: "run" });
+                  const recovery = await runEngine({
+                    apiKey, chain,
+                    messages: [
+                      { role: "system", content: "Eres un compositor musical. Devuelve ÚNICAMENTE un bloque de código bright-music con un JSON válido y exactamente estas claves: title, style, bpm, notes, chords, lyrics. bpm entre 70 y 140; notes: 24-48 notas en notación C4, D4, F#4, Bb3; chords: 6-12 arrays de exactamente 3 notas; lyrics: 4-8 líneas originales en el idioma del usuario. No expliques, no des ejemplos ni describas cómo componer. Crea una composición reproducible que cumpla la petición original." },
+                      { role: "user", content: "Petición original y contexto: " + question.slice(0, 3000) + "\nRespuesta anterior (úsala para conservar el estilo, no la repitas): " + result.text.slice(0, 1500) + "\nGenera ahora la composición estructurada." }
+                    ],
+                    temperature: 0.5, search: false, signal: request.signal, emit: () => {},
+                  });
+                  const recoveredBlock = recovery.ok ? /\x60\x60\x60bright-music\s*[\s\S]*?\x60\x60\x60/i.exec(recovery.text) : null;
+                  const recoveredValid = recoveredBlock && parseMusicBlock(recoveredBlock[0]).music;
+                  if (recoveredBlock && recoveredValid) {
+                    result = { ...result, text: result.text + "\n\n" + recoveredBlock[0], usage: { in: (result.usage?.in ?? 0) + (recovery.usage?.in ?? 0), out: (result.usage?.out ?? 0) + (recovery.usage?.out ?? 0) } };
+                    emit({ type: "delta", text: "\n\n" + recoveredBlock[0] });
+                    emit({ type: "step", id: "music-recovery", kind: "agent", label: "Composición musical preparada", state: "ok" });
+                  } else {
+                    const notice = "\n\nNo pude preparar una composición reproducible en este intento. Puedes volver a intentarlo.";
+                    result = { ...result, text: result.text + notice, usage: { in: (result.usage?.in ?? 0) + (recovery.usage?.in ?? 0), out: (result.usage?.out ?? 0) + (recovery.usage?.out ?? 0) } };
+                    emit({ type: "delta", text: notice });
+                    emit({ type: "step", id: "music-recovery", kind: "agent", label: "No se pudo preparar la composición", state: "fail" });
+                  }
+                }
+              }
               if (videoAnalysisSelected && result.error !== "paused" && result.error !== "aborted") {
                 emit({ type: "step", id: "video-analysis", kind: "video", label: "Análisis de vídeo con Qwen Vision", state: result.ok ? "ok" : "fail" });
               }
