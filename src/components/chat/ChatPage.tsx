@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
-  ArrowUp, Check, Copy, FileText, Globe, Heart, Loader2, MessageSquarePlus, MoreHorizontal, PanelLeft, Paperclip, Pencil, Pin, PinOff, Share2, Video, Volume2, Pause, Play,
+  ArrowUp, Check, Copy, FileText, Globe, Heart, Loader2, MessageSquarePlus, MoreHorizontal, PanelLeft, Paperclip, Pencil, Pin, PinOff, Share2, Video, Volume2, Pause, Play, UserRound,
   RefreshCw, Search, SlidersHorizontal, Sparkles, Square, Trash2, X, ExternalLink, AlertTriangle, Phone,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -20,6 +20,7 @@ import { Markdown } from "@/components/common/Markdown";
 import { MusicCard } from "@/components/chat/MusicCard";
 import { parseMusicBlock, parseStoredMusic, visibleMusicText, type MusicSpec } from "@/lib/browser-music";
 import { Logo, LogoMark } from "@/components/brand/Logo";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 const BRAND_MODEL = "Bright 1.0";
 import { Button } from "@/components/ui/button";
@@ -470,6 +471,7 @@ export function ChatPage() {
                 <MessageRow
                   key={m.id}
                   msg={m}
+                  avatarUrl={typeof user?.user_metadata?.avatar_url === "string" ? user.user_metadata.avatar_url : typeof user?.user_metadata?.picture === "string" ? user.user_metadata.picture : undefined}
                   canRegenerate={i === lastAssistant && !busy && !m.pending}
                   canEdit={m.role === "user" && !busy}
                   onRegenerate={regenerate}
@@ -606,7 +608,7 @@ function AttImage({ att, className }: { att: ImageAtt; className?: string }) {
   return <img src={src} alt={att.name} className={className} loading="lazy" />;
 }
 
-function MessageRow({ msg, canRegenerate, canEdit, onRegenerate, onEdit }: { msg: ChatMsg; canRegenerate: boolean; canEdit: boolean; onRegenerate: () => void; onEdit: (t: string) => void }) {
+function MessageRow({ msg, avatarUrl, canRegenerate, canEdit, onRegenerate, onEdit }: { msg: ChatMsg; avatarUrl?: string; canRegenerate: boolean; canEdit: boolean; onRegenerate: () => void; onEdit: (t: string) => void }) {
   const [copied, setCopied] = useState(false);
   const [shareUrl, setShareUrl] = useState("");
   const [shareToken, setShareToken] = useState("");
@@ -615,6 +617,7 @@ function MessageRow({ msg, canRegenerate, canEdit, onRegenerate, onEdit }: { msg
   const [draft, setDraft] = useState(msg.content);
   const [preview, setPreview] = useState<ImageAtt | null>(null);
   const [speechState, setSpeechState] = useState<"idle" | "speaking" | "paused">("idle");
+  const [animateMark] = useState(() => msg.role === "assistant" && !!msg.pending && Math.random() < 0.4);
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
 
   const showThanksShare = msg.role === "assistant" && !msg.pending && !msg.error && isGratitudeReply(msg.content);
@@ -745,6 +748,10 @@ function MessageRow({ msg, canRegenerate, canEdit, onRegenerate, onEdit }: { msg
     const docs = msg.attachments.filter((a) => a.kind === "doc" || a.kind === "video");
     return (
       <div className="group flex flex-col items-end gap-1.5">
+        <Avatar className="h-7 w-7 border border-border shadow-sm" aria-label="Foto de perfil de tu cuenta">
+          {avatarUrl && <AvatarImage src={avatarUrl} alt="" referrerPolicy="no-referrer" />}
+          <AvatarFallback className="bg-muted text-muted-foreground"><UserRound className="h-4 w-4" /></AvatarFallback>
+        </Avatar>
         {images.length > 0 && (
           <div className="flex flex-wrap justify-end gap-2">
             {images.map((a, i) => (
@@ -786,7 +793,7 @@ function MessageRow({ msg, canRegenerate, canEdit, onRegenerate, onEdit }: { msg
   const hasThought = !!(msg.reasoning || msg.steps?.length);
   return (
     <div className="group flex gap-3">
-      <LogoMark className="mt-0.5 h-8 w-8 shrink-0" />
+      <div className={cn("mt-0.5 h-8 w-8 shrink-0", animateMark && "bright-mark-arrive")}><LogoMark className="h-8 w-8" /></div>
       <div className="min-w-0 flex-1">
         {hasThought && (
           <ReasoningPanel reasoning={msg.reasoning ?? ""} steps={msg.steps ?? []} thinking={!!waiting} thoughtMs={msg.thoughtMs ?? null} />
