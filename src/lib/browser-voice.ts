@@ -6,6 +6,7 @@ const LOCALES = ["es-PE", "es-419", "es-US", "es-MX", "es-ES"];
 
 let currentUtterance: SpeechSynthesisUtterance | null = null;
 let activeSpeechId = 0;
+let speechStartTimer: number | null = null;
 
 export function chooseSpanishVoice<T extends { lang: string; name: string }>(voices: T[]): T | undefined {
   const spanish = voices.filter((v) => /^es(?:-|$)/i.test(v.lang));
@@ -49,6 +50,8 @@ export function speakSpanish(text: string, onEnd: () => void, onError: () => voi
   }
 
   recordClientVoiceDiagnostic(`Lectura normal solicitada. textoCaracteres=${text.length}; speaking=${speech.speaking}; pending=${speech.pending}; paused=${speech.paused}`);
+  if (speechStartTimer !== null) window.clearTimeout(speechStartTimer);
+  speechStartTimer = null;
   const requestId = ++activeSpeechId;
   currentUtterance = null;
   speech.cancel();
@@ -88,6 +91,8 @@ export function speakSpanish(text: string, onEnd: () => void, onError: () => voi
       utterance.onstart = () => {
         if (requestId !== activeSpeechId || currentUtterance !== utterance || startLogged) return;
         startLogged = true;
+        if (speechStartTimer !== null) window.clearTimeout(speechStartTimer);
+        speechStartTimer = null;
         recordClientVoiceDiagnostic(`Lectura normal: el navegador confirmó onstart. voz=${utterance.voice?.lang ?? utterance.lang}`);
       };
       utterance.onend = () => {
@@ -96,6 +101,8 @@ export function speakSpanish(text: string, onEnd: () => void, onError: () => voi
       };
       utterance.onerror = (event) => {
         if (requestId !== activeSpeechId || currentUtterance !== utterance) return;
+        if (speechStartTimer !== null) window.clearTimeout(speechStartTimer);
+        speechStartTimer = null;
         recordClientVoiceDiagnostic(`Lectura normal: evento onerror=${event.error}; inicioConfirmado=${startLogged}; speaking=${speech.speaking}; pending=${speech.pending}; paused=${speech.paused}`, event.error === "canceled" || event.error === "interrupted" ? "warning" : "error");
         currentUtterance = null;
         onError();
@@ -105,6 +112,16 @@ export function speakSpanish(text: string, onEnd: () => void, onError: () => voi
         speech.resume();
         speech.speak(utterance);
         speech.resume();
+        if (!startLogged && speechStartTimer === null) {
+          speechStartTimer = window.setTimeout(() => {
+            speechStartTimer = null;
+            if (requestId !== activeSpeechId || startLogged) return;
+            recordClientVoiceDiagnostic(`Lectura normal: no llegó onstart en 10 segundos. speaking=${speech.speaking}; pending=${speech.pending}; paused=${speech.paused}; voces=${voices.length}; voz=${voice?.lang ?? "automática"}`, "error");
+            speech.cancel();
+            currentUtterance = null;
+            onError();
+          }, 10_000);
+        }
       } catch (error) {
         recordClientVoiceDiagnostic(`Lectura normal: excepción al llamar speak(): ${error instanceof Error ? error.message : String(error)}`, "error");
         currentUtterance = null;
@@ -143,6 +160,10 @@ export function unlockSpeech() {
 export function cancelSpanishSpeech() {
   activeSpeechId += 1;
   currentUtterance = null;
+  if (typeof window !== "undefined" && speechStartTimer !== null) {
+    window.clearTimeout(speechStartTimer);
+    speechStartTimer = null;
+  }
   if (typeof window !== "undefined" && window.speechSynthesis) {
     recordClientVoiceDiagnostic(`Lectura cancelada por la aplicación. speaking=${window.speechSynthesis.speaking}; pending=${window.speechSynthesis.pending}`, "warning");
     window.speechSynthesis.cancel();
