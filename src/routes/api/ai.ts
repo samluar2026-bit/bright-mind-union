@@ -71,7 +71,7 @@ async function generateReactFailureMessage(args: {
   signal: AbortSignal;
 }): Promise<{ message: string; usage?: { in: number; out: number } }> {
   const { runEngine } = await import("@/lib/server/groq.server");
-  const messages: GM[] = [
+  const messages: import("@/lib/server/groq.server").GroqMessage[] = [
     {
       role: "system",
       content: "Eres Bright, un asistente conversacional. La creación o edición de una web React acaba de fallar. Ahora debes responder al usuario con una explicación breve y útil, como un mensaje normal del chat, no como una alerta, tarjeta ni texto técnico. Redacta una explicación NUEVA para este fallo concreto; no uses plantillas ni frases fijas. Explica qué ocurrió solo hasta donde lo permitan los datos, deja claro que no se aplicaron cambios y que la versión anterior se conserva cuando sea una edición. Mantén el idioma, el tono y el nivel de informalidad de los últimos mensajes del usuario. Si el usuario habla casualmente, puedes responder de forma casual; usa como máximo un emoji si encaja naturalmente. No empieces con un saludo salvo que el contexto realmente lo pida. No muestres códigos internos, proveedores, modelos, claves, razonamiento privado ni detalles técnicos innecesarios. No inventes causas ni afirmes que la web se completó. Devuelve únicamente el mensaje que verá el usuario.",
