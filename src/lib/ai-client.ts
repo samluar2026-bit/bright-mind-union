@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { recordClientNetworkDiagnostic } from "@/lib/client-error-logs";
 
 export type AiStatus = "idle" | "connecting" | "reading" | "digesting" | "searching" | "video" | "generating" | "switching" | "waiting" | "done" | "error";
 export type Source = { title: string; url: string; id?: string; imageUrl?: string; originalImageUrl?: string; license?: string; storagePath?: string };
@@ -157,6 +158,8 @@ export async function streamAi(req: AiRequest, h: AiHandlers, signal: AbortSigna
     } catch (e) {
       if (e instanceof AiError) throw e;
       if (signal.aborted) break;
+      const detail = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+      recordClientNetworkDiagnostic(`La lectura del flujo /api/ai se interrumpió después de iniciar la respuesta. ${detail}; caracteresRecibidos=${text.length}; intento=${attempt + 1}`, "error", "/api/ai");
       if (req.call) throw new AiError("call_stream_interrupted", "La respuesta de voz se interrumpió.");
       pausedFor = 5; // connection dropped: resume
     }
