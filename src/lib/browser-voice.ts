@@ -34,8 +34,11 @@ function waitForVoices(speech: SpeechSynthesis): Promise<SpeechSynthesisVoice[]>
       speech.removeEventListener("voiceschanged", handleVoicesChanged);
       resolve(speech.getVoices());
     };
-    const handleVoicesChanged = () => finish();
-    const timeout = window.setTimeout(finish, 1500);
+    const handleVoicesChanged = () => {
+      // Android can fire voiceschanged before its voice list is populated.
+      if (speech.getVoices().length > 0) finish();
+    };
+    const timeout = window.setTimeout(finish, 5000);
     speech.addEventListener("voiceschanged", handleVoicesChanged);
     if (speech.getVoices().length) finish();
   });
