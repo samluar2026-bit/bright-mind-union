@@ -94,7 +94,7 @@ export function recordClientVoiceDiagnostic(message: string, level?: ClientError
   });
 }
 
-export function recordClientNetworkDiagnostic(message: string, level: ClientErrorLevel = "error", location = window.location.pathname) {
+export function recordClientNetworkDiagnostic(message: string, level: ClientErrorLevel = "error", location?: string) {
   if (typeof window === "undefined") return;
   const safeMessage = clean(message);
   writeLog({
