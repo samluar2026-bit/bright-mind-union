@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { recordClientVoiceDiagnostic } from "@/lib/client-error-logs";
 import { cn } from "@/lib/utils";
 
 /** Microphone with speed lines (brand icon for voice dictation). */
@@ -55,21 +56,21 @@ export function VoiceButton({ onText, disabled, language }: { onText: (t: string
 
   const start = async () => {
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-      toast.error("Tu navegador no permite grabar voz.");
+      recordClientVoiceDiagnostic("Dictado no disponible: falta getUserMedia o MediaRecorder.", "error");\n      toast.error("Tu navegador no permite grabar voz.");
       return;
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
       const type = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find((t) => MediaRecorder.isTypeSupported(t));
-      const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+      const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);\n      recordClientVoiceDiagnostic(`Dictado: micrófono concedido. pistas=${stream.getAudioTracks().length}; mime=${rec.mimeType || type || "automático"}`);
       chunks.current = [];
-      rec.ondataavailable = (e) => e.data.size && chunks.current.push(e.data);
+      rec.ondataavailable = (e) => { if (e.data.size) chunks.current.push(e.data); };\n      rec.onerror = (event) => {\n        const detail = "error" in event ? String((event as Event & { error?: { name?: string; message?: string } }).error?.name ?? (event as Event & { error?: { message?: string } }).error?.message ?? "error de grabación") : "error de grabación";\n        recordClientVoiceDiagnostic(`Dictado: MediaRecorder notificó ${detail}.`, "error");\n      };
       rec.onstop = () => {
         stream.getTracks().forEach((t) => t.stop());
         if (timer.current) clearInterval(timer.current);
-        void send(new Blob(chunks.current, { type: rec.mimeType || "audio/webm" }));
+        const blob = new Blob(chunks.current, { type: rec.mimeType || "audio/webm" });\n        recordClientVoiceDiagnostic(`Dictado: grabación detenida. fragmentos=${chunks.current.length}; bytes=${blob.size}`);\n        void send(blob);
       };
-      rec.start(500);
+      rec.start(500);\n      recordClientVoiceDiagnostic("Dictado: MediaRecorder inició la grabación.");
       recRef.current = rec;
       setSecs(0);
       timer.current = setInterval(() => setSecs((s) => {
