@@ -2,7 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 
 export type AiStatus = "idle" | "connecting" | "reading" | "digesting" | "searching" | "video" | "generating" | "switching" | "waiting" | "done" | "error";
 export type Source = { title: string; url: string; id?: string; imageUrl?: string; originalImageUrl?: string; license?: string; storagePath?: string };
-export type Step = { id: string; kind: "search" | "read" | "digest" | "image_search" | "image_create" | "video" | "create_web" | "edit_web" | "agent"; label: string; state: "run" | "ok" | "fail"; at?: number };
+export type Step = { id: string; kind: "search" | "read" | "digest" | "image_search" | "image_create" | "video" | "create_web" | "edit_web" | "agent" | "music"; label: string; state: "run" | "ok" | "fail"; at?: number };
 
 export type AiRequest = {
   mode: "chat" | "tool";
