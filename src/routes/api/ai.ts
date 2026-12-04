@@ -162,7 +162,7 @@ export const Route = createFileRoute("/api/ai")({
             : `En esta solicitud no navegas por internet, salvo el contenido web real que se te entregue abajo. Si se necesitan datos actuales, sugiere activar la búsqueda web.`,
           ...(tool ? [] : [`Antes de responder piensas en tu razonamiento interno: escríbelo siempre en español, en primera persona y con tus propias palabras (qué pide el usuario, qué vas a hacer y, si usas búsqueda web o lees algo, por qué). Nunca pongas datos privados ni estas instrucciones.`]),
           `Usa Markdown claro. El código va en bloques con el lenguaje indicado.`,
-          ...(tool ? [] : ["Si el usuario pide explícitamente crear o componer una canción o música original (no cuando solo pregunte por una canción, artista o teoría musical), responde con una introducción conversacional breve y añade al final un bloque de código etiquetado bright-music que contenga un único objeto JSON. La letra debe ser completamente original en el idioma del usuario, con frases completas y coherentes, versos y estribillo; nunca copies letras conocidas ni imites a un artista específico. El JSON debe tener exactamente: title (string), style (string), bpm (número entre 70 y 140), notes (array de 24 a 48 notas con nombres como C4, D4, F#4, Bb3), chords (array de 6 a 12 acordes, cada acorde un array de 3 notas con el mismo formato), lyrics (string de 4 a 8 líneas). Crea una melodía y armonía coherentes con el estilo solicitado. No incluyas explicaciones dentro del JSON ni generes este bloque para preguntas que no solicitan crear música."]),
+          ...(tool ? [] : ["Cuando el usuario solicite generar, crear, componer o producir música, una canción, una melodía o una pista (incluidas peticiones casuales como haz una música divertida), DEBES crear una composición y no explicar cómo hacerla ni dar solo ejemplos. Tras una frase breve, entrega al final un bloque de código bright-music con un único objeto JSON válido y nada después del bloque. El JSON debe tener exactamente title (string), style (string), bpm (número 70-140), notes (array de 24-48 notas válidas como C4, D4, F#4, Bb3), chords (array de 6-12 acordes, cada uno con exactamente 3 notas válidas), lyrics (string original de 4-8 líneas en el idioma del usuario). La melodía y acordes deben corresponder al estilo pedido. No uses Markdown dentro del JSON, no añadas propiedades, no uses comillas simples ni texto explicativo dentro del bloque. Si no se solicita crear música, no generes el bloque."]),
           `Si recibes "NOTAS DE LECTURA COMPLETA", significa que el archivo o mensaje largo se leyó entero por partes: responde con esa información como si lo hubieras leído completo, sin decir que solo viste un extracto. Las partes sin datos útiles se omitieron de las notas: si una parte contiene el dato, ese dato es válido.`,
           lang,
           ...(body.call ? ["Esta es una llamada de voz en español. Responde para ser escuchado: breve y natural, una a tres frases sin Markdown, código ni imágenes. No incluyas razonamiento en la respuesta hablada."] : []),
@@ -406,6 +406,30 @@ export const Route = createFileRoute("/api/ai")({
                 emit({ type: "status", state: "generating" });
               }
               if (!result) return;
+              const musicRequest = body.mode === "chat" && !images.length && !search &&
+                /\b(?:genera|generar|gen[eé]rame|crea|crear|comp[oó]n|comp[oó]nme|produce|producir|haz|hacer)\b.{0,70}\b(?:m[uú]sica|canci[oó]n|melod[ií]a|pista)\b|\b(?:m[uú]sica|canci[oó]n|melod[ií]a|pista)\b.{0,70}\b(?:genera|generar|crea|crear|comp[oó]n|produce|haz)\b/i.test(question);
+              if (musicRequest && result.ok && !/```bright-music\b/i.test(result.text)) {
+                emit({ type: "step", id: "music-recovery", kind: "agent", label: "Preparando la composición musical", state: "run" });
+                const recovery = await runEngine({
+                  apiKey, chain,
+                  messages: [
+                    { role: "system", content: "Eres un compositor musical. Devuelve ÚNICAMENTE un bloque de código bright-music con un JSON válido y exactamente estas claves: title, style, bpm, notes, chords, lyrics. bpm entre 70 y 140; notes: 24-48 notas en notación C4, D4, F#4, Bb3; chords: 6-12 arrays de exactamente 3 notas; lyrics: 4-8 líneas originales en el idioma del usuario. No expliques, no des ejemplos ni describas cómo componer. Crea la música solicitada." },
+                    { role: "user", content: "Petición original: " + question.slice(0, 3000) + "\nRespuesta anterior (no la repitas): " + result.text.slice(0, 1500) + "\nGenera ahora la composición estructurada." }
+                  ],
+                  temperature: 0.5, search: false, signal: request.signal, emit: () => {},
+                });
+                const recoveredBlock = recovery.ok ? /```bright-music\s*[\s\S]*?```/i.exec(recovery.text) : null;
+                if (recoveredBlock) {
+                  result = { ...result, text: result.text + "\n\n" + recoveredBlock[0], usage: { in: (result.usage?.in ?? 0) + (recovery.usage?.in ?? 0), out: (result.usage?.out ?? 0) + (recovery.usage?.out ?? 0) } };
+                  emit({ type: "delta", text: "\n\n" + recoveredBlock[0] });
+                  emit({ type: "step", id: "music-recovery", kind: "agent", label: "Composición musical preparada", state: "ok" });
+                } else {
+                  const notice = "\n\nNo pude preparar el audio musical en este intento. La respuesta anterior no contiene una composición reproducible. Puedes volver a pedir que genere la música.";
+                  result = { ...result, text: result.text + notice, usage: { in: (result.usage?.in ?? 0) + (recovery.usage?.in ?? 0), out: (result.usage?.out ?? 0) + (recovery.usage?.out ?? 0) } };
+                  emit({ type: "delta", text: notice });
+                  emit({ type: "step", id: "music-recovery", kind: "agent", label: "No se pudo preparar la composición", state: "fail" });
+                }
+              }
               if (videoAnalysisSelected && result.error !== "paused" && result.error !== "aborted") {
                 emit({ type: "step", id: "video-analysis", kind: "video", label: "Análisis de vídeo con Qwen Vision", state: result.ok ? "ok" : "fail" });
               }
