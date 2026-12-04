@@ -1,0 +1,37 @@
+import { describe, expect, it } from "vitest";
+import { parseMusicBlock, parseStoredMusic, visibleMusicText } from "@/lib/browser-music";
+
+const music = {
+  title: "Camino de luz",
+  style: "Pop electrónico",
+  bpm: 100,
+  notes: ["C4", "D4", "E4", "G4", "A4", "G4", "E4", "D4"],
+  chords: [
+    ["C3", "E3", "G3"],
+    ["A2", "C3", "E3"],
+  ],
+  lyrics: "Cada paso enciende el día\nY una nueva voz me guía",
+};
+
+describe("browser music composition", () => {
+  it("extracts a valid composition without showing its internal marker", () => {
+    const fence = String.fromCharCode(96).repeat(3);
+    const raw = "Preparé una canción original.\n\n" + fence + "bright-music\n" + JSON.stringify(music) + "\n" + fence;
+    const parsed = parseMusicBlock(raw);
+    expect(parsed.text).toBe("Preparé una canción original.");
+    expect(parsed.music).toEqual(music);
+  });
+
+  it("hides the composition block while the assistant is still streaming", () => {
+    const fence = String.fromCharCode(96).repeat(3);
+    expect(visibleMusicText("Aquí está la canción.\n" + fence + "bright-music")).toBe("Aquí está la canción.");
+  });
+
+  it("restores saved compositions from message attachments", () => {
+    expect(parseStoredMusic({ kind: "music", ...music })).toEqual(music);
+  });
+
+  it("rejects malformed or incomplete composition data", () => {
+    expect(parseStoredMusic({ kind: "music", title: "Sin notas", bpm: 100 })).toBeUndefined();
+  });
+});
