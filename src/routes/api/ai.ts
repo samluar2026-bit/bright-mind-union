@@ -61,6 +61,71 @@ async function recoverTruncatedReactWithGateway(args: { question: string; partia
 }
 
 
+async function generateReactFailureMessage(args: {
+  apiKey: string;
+  chain: string[];
+  question: string;
+  history: { role: "user" | "assistant"; content: string }[];
+  failure: string;
+  editing: boolean;
+  signal: AbortSignal;
+}): Promise<{ message: string; usage?: { in: number; out: number } }> {
+  const { runEngine } = await import("@/lib/server/groq.server");
+  const messages: GM[] = [
+    {
+      role: "system",
+      content: "Eres Bright, un asistente conversacional. La creación o edición de una web React acaba de fallar. Ahora debes responder al usuario con una explicación breve y útil, como un mensaje normal del chat, no como una alerta, tarjeta ni texto técnico. Redacta una explicación NUEVA para este fallo concreto; no uses plantillas ni frases fijas. Explica qué ocurrió solo hasta donde lo permitan los datos, deja claro que no se aplicaron cambios y que la versión anterior se conserva cuando sea una edición. Mantén el idioma, el tono y el nivel de informalidad de los últimos mensajes del usuario. Si el usuario habla casualmente, puedes responder de forma casual; usa como máximo un emoji si encaja naturalmente. No empieces con un saludo salvo que el contexto realmente lo pida. No muestres códigos internos, proveedores, modelos, claves, razonamiento privado ni detalles técnicos innecesarios. No inventes causas ni afirmes que la web se completó. Devuelve únicamente el mensaje que verá el usuario.",
+    },
+    ...args.history.slice(-8).map((m) => ({ role: m.role, content: m.content.slice(0, 1400) })),
+    {
+      role: "user",
+      content: `Petición original: ${args.question.slice(0, 1800)}\nTipo de operación: ${args.editing ? "edición de una web React existente" : "creación de una web React nueva"}\nResultado comprobado: ${args.failure}\nEscribe ahora la explicación natural para el chat.`,
+    },
+  ];
+  const generated = await runEngine({
+    apiKey: args.apiKey,
+    chain: args.chain,
+    messages,
+    temperature: 0.75,
+    search: false,
+    maxTokens: 220,
+    effort: "low",
+    allowGeminiFallback: true,
+    signal: args.signal,
+    emit: () => {},
+  });
+  let message = generated.ok ? generated.text.trim() : "";
+
+  const gatewayKey = process.env["LOVABLE_API_KEY"];
+  if (!message && gatewayKey && !args.signal.aborted) {
+    const models = (process.env["LOVABLE_TEXT_MODELS"] ?? "google/gemini-2.5-flash,openai/gpt-oss-20b")
+      .split(",").map((model) => model.trim()).filter(Boolean);
+    for (const model of models) {
+      if (args.signal.aborted) break;
+      try {
+        const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${gatewayKey}`, "Lovable-API-Key": gatewayKey, "X-Lovable-AIG-SDK": "tanstack-ai", "Content-Type": "application/json" },
+          body: JSON.stringify({ model, stream: false, temperature: 0.75, max_tokens: 220, messages }),
+          signal: args.signal,
+        });
+        if (!response.ok) continue;
+        const payload = await response.json() as { choices?: { message?: { content?: string } }[] };
+        message = payload.choices?.[0]?.message?.content?.trim() ?? "";
+        if (message) break;
+      } catch {
+        if (args.signal.aborted) break;
+      }
+    }
+  }
+
+  return {
+    message: message.replace(/^["“]|["”]$/g, "").trim(),
+    ...(generated.usage ? { usage: generated.usage } : {}),
+  };
+}
+
+
 export const Route = createFileRoute("/api/ai")({
   server: {
     handlers: {
@@ -374,7 +439,7 @@ export const Route = createFileRoute("/api/ai")({
               let result: Awaited<ReturnType<typeof runEngine>> | undefined;
 
               for (let attempt = 0; attempt < 4; attempt++) {
-                const budget = ctx.inputBudget();
+                const budget = ctx.inputBudget(creatingReact ? "react" : "default");
                 const reactBaseTokens = existingReactCode ? ctx.estimateTokens(existingReactCode) + 100 : 0;
                 const fixed = ctx.estimateTokens(systemText) + ctx.estimateTokens(question) + imageTokens + partialTokens + reactBaseTokens + 250;
                 let avail = Math.max(0, budget - fixed);
@@ -586,7 +651,7 @@ export const Route = createFileRoute("/api/ai")({
                     type: "step",
                     id: "react-web",
                     kind: editingReactRequest ? "edit_web" : "create_web",
-                    label: editingReactRequest ? "No se pudo completar la edición" : "La respuesta no contiene una web válida",
+                    label: editingReactRequest ? "Te explico" : "No se pudo crear la web",
                     state: "fail",
                   });
                   result = {
@@ -610,10 +675,47 @@ export const Route = createFileRoute("/api/ai")({
                     type: "step",
                     id: "react-web",
                     kind: editingReactRequest ? "edit_web" : "create_web",
-                    label: editingReactRequest ? "Edición no completada" : "Generación no completada",
+                    label: editingReactRequest ? "Te explico" : "No se pudo crear la web",
                     state: "fail",
                   });
                   result = { ...result, text: "", error: `react_generation:${friendly}` };
+                }
+
+                if (!result.ok && result.error !== "aborted" && !request.signal.aborted) {
+                  const raw = String(result.error ?? "unknown");
+                  const failure = raw.startsWith("react_invalid_output:")
+                    ? raw.slice("react_invalid_output:".length)
+                    : raw.startsWith("react_generation:")
+                      ? raw.slice("react_generation:".length)
+                      : raw === "paused"
+                        ? "Los modelos disponibles no consiguieron terminar la solicitud en este intento."
+                        : raw === "too_large"
+                          ? "La solicitud superó el límite de contexto admitido en este intento."
+                          : raw.startsWith("react_context_too_large:")
+                            ? raw.slice("react_context_too_large:".length)
+                            : raw.startsWith("provider:")
+                              ? "El proveedor no pudo completar la solicitud."
+                              : "La generación no terminó correctamente.";
+                  const explanation = await generateReactFailureMessage({
+                    apiKey,
+                    chain,
+                    question,
+                    history: history.map((m) => ({ role: m.role, content: m.content })),
+                    failure,
+                    editing: editingReactRequest,
+                    signal: request.signal,
+                  });
+                  if (explanation.message) {
+                    emit({ type: "delta", text: explanation.message });
+                    extraUsage = {
+                      in: extraUsage.in + (explanation.usage?.in ?? 0),
+                      out: extraUsage.out + (explanation.usage?.out ?? 0),
+                    };
+                    result = { ...result, ok: true, text: explanation.message, error: undefined };
+                  } else {
+                    // No se inventa una explicación fija si ningún modelo pudo redactarla.
+                    result = { ...result, text: "", error: undefined };
+                  }
                 }
               }
               if (editingImage && result.ok && images[0]) {
