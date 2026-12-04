@@ -76,6 +76,8 @@ export function speakSpanish(text: string, onEnd: () => void, onError: () => voi
       const chunk = chunks[index++];
       if (!chunk) {
         currentUtterance = null;
+        if (speechStartTimer !== null) window.clearTimeout(speechStartTimer);
+        speechStartTimer = null;
         recordClientVoiceDiagnostic(`Lectura normal finalizada. fragmentos=${chunks.length}; speaking=${speech.speaking}; pending=${speech.pending}`);
         onEnd();
         return;
