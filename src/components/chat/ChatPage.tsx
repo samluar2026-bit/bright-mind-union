@@ -66,6 +66,9 @@ const SUGGESTIONS = [
 /** Removes the search tool's internal citation marks (e.g. 【6†L16-L22】) from answers. */
 export const cleanCitations = (t: string) => t.replace(/【[^】]*†[^】]*】/g, "");
 
+const isMusicAttachment = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && "kind" in value && value.kind === "music";
+
 function isGratitudeReply(text: string) {
   const opening = text.trim().slice(0, 220).toLowerCase();
   return /^(?:¡|¿)?(?:muchas gracias|mil gracias|gracias(?: de nuevo| por\b|,|\.|!|\s|$)|te agradezco|agradezco|ha sido un placer|un placer ayudarte|me alegra (?:haber|poder) ayud(?:arte|arte)|encantad[oa] de ayudar|con gusto|no hay de qué|de nada|a ti también)/i.test(opening)
@@ -130,13 +133,13 @@ export function ChatPage() {
       setMsgs(
         data.map((m) => {
           const storedAttachments = Array.isArray(m.attachments) ? m.attachments : [];
-          const musicEntry = storedAttachments.find((item) => (item as { kind?: string } | null)?.kind === "music");
+          const musicEntry = storedAttachments.find(isMusicAttachment);
           return {
             id: m.id,
             saved: true,
             role: m.role === "assistant" ? "assistant" : "user",
             content: m.content,
-            attachments: storedAttachments.filter((item) => (item as { kind?: string } | null)?.kind !== "music") as unknown as Attachment[],
+            attachments: storedAttachments.filter((item) => !isMusicAttachment(item)) as unknown as Attachment[],
             music: parseStoredMusic(musicEntry),
             sources: (Array.isArray(m.sources) ? m.sources : []) as unknown as Source[],
             reasoning: m.reasoning ?? "",
