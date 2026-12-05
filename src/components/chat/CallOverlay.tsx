@@ -74,6 +74,7 @@ function speakWithBrowser(text: string, signal: AbortSignal): Promise<void> {
     void loadBrowserVoices().then((voices) => {
       if (finished || signal.aborted) return;
       const utterance = new SpeechSynthesisUtterance(text);
+      (window as unknown as { __brightUtterance?: SpeechSynthesisUtterance }).__brightUtterance = utterance;
       utterance.lang = "es-PE";
       utterance.rate = 1;
       utterance.pitch = 1;
@@ -107,14 +108,17 @@ function speakWithBrowser(text: string, signal: AbortSignal): Promise<void> {
 
       try {
         recordClientVoiceDiagnostic(`Llamada: antes de synthesis.speak(). speaking=${synthesis.speaking}; pending=${synthesis.pending}; paused=${synthesis.paused}; userActivation=${navigator.userActivation?.isActive ?? "no disponible"}`);
+        if (synthesis.speaking || synthesis.pending) synthesis.cancel();
         synthesis.speak(utterance);
         recordClientVoiceDiagnostic(`Llamada: synthesis.speak() ejecutado. speaking=${synthesis.speaking}; pending=${synthesis.pending}; paused=${synthesis.paused}`);
         synthesis.resume();
         startTimeout = window.setTimeout(() => {
           if (finished || started) return;
+          if (synthesis.speaking) { started = true; return; }
           const diagnostic = `No llegó onstart en 10 segundos. speaking=${synthesis.speaking}; pending=${synthesis.pending}; paused=${synthesis.paused}; vocesDisponibles=${voices.length}; vozElegida=${spanishVoice?.lang ?? "automática"}`;
           recordClientVoiceDiagnostic(diagnostic);
-          finish(new Error("Android no confirmó el inicio de la voz después de 10 segundos. Se registró el estado del motor de voz."));
+          synthesis.cancel();
+          finish();
         }, 10_000);
         window.setTimeout(() => {
           if (!finished && !signal.aborted) {
