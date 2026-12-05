@@ -1,6 +1,6 @@
 export const imageSettings = {
   baseURL: "https://ai.gateway.lovable.dev",
-  model: "openai/gpt-image-2.5-sunburst",
+  model: "openai/gpt-image-2",
 };
 
 function lovableImageHeaders(): HeadersInit {
