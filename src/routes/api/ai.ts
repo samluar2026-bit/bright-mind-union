@@ -629,10 +629,11 @@ export const Route = createFileRoute("/api/ai")({
               if (!result) return;
               if (creatingVideo) {
                 if (result.error === "paused") {
-                  emit({ type: "step", id: "video-creator", kind: "video", label: "Generación pausada por límite de tokens", state: "fail", reason: "Los modelos disponibles alcanzaron temporalmente su límite de tokens o de solicitudes." });
-                  const failure = "La generación del vídeo se pausó porque los modelos disponibles alcanzaron su límite temporal de tokens. No se creó el vídeo. Inténtalo de nuevo cuando se restablezca el límite.";
-                  emit({ type: "delta", text: failure });
-                  result = { ...result, ok: false, text: failure, error: "video_paused" };
+                  const failure = "Los modelos disponibles no completaron la generación antes de agotarse el tiempo de espera.";
+                  emit({ type: "step", id: "video-creator", kind: "video", label: "La generación se interrumpió", state: "fail", reason: failure });
+                  const failureMessage = await generateVideoFailureMessage({ question, history: history.map((m) => ({ role: m.role, content: m.content })), failure, signal: request.signal });
+                  if (failureMessage) emit({ type: "delta", text: failureMessage });
+                  result = { ...result, ok: false, text: failureMessage, error: "video_generation_failed:" + failure };
                 } else {
                 const source = result.text || videoBufferedText;
                 const match = result.ok ? source.match(/\x60\x60\x60bright-video\s*([\s\S]*?)\x60\x60\x60/i) : null;
