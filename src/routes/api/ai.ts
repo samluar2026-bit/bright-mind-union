@@ -64,6 +64,39 @@ async function withOperationTimeout<T>(
     parentSignal.removeEventListener("abort", abortFromParent);
   }
 }
+async function generateVideoFailureMessage(args: {
+  question: string;
+  history: { role: "user" | "assistant"; content: string }[];
+  failure: string;
+  signal: AbortSignal;
+}): Promise<string> {
+  const gatewayKey = process.env["LOVABLE_API_KEY"];
+  if (!gatewayKey || args.signal.aborted) return "";
+  const messages = [
+    { role: "system", content: "Eres Bright, un asistente conversacional. La creación del vídeo acaba de fallar. Escribe una explicación breve, natural y específica para este intento, como parte normal del chat. Usa el idioma y el tono del usuario; puedes usar emojis si encajan. Explica únicamente lo que el resultado comprobado permite afirmar. No inventes causas, no pidas que concrete la descripción si el error no demuestra que ese sea el problema, no uses frases prefabricadas, no muestres códigos internos ni nombres de proveedores y no digas que el vídeo se creó. Devuelve solo el mensaje final, en una o dos frases." },
+    ...args.history.slice(-6).map((m) => ({ role: m.role, content: m.content.slice(0, 1000) })),
+    { role: "user", content: "Petición original: " + args.question.slice(0, 1600) + "\nResultado técnico comprobado: " + args.failure.slice(0, 700) + "\nRedacta una explicación honesta y contextual para el usuario." }
+  ];
+  const models = (process.env["LOVABLE_TEXT_MODELS"] ?? "google/gemini-2.5-flash,openai/gpt-oss-20b").split(",").map((model) => model.trim()).filter(Boolean);
+  for (const model of models) {
+    if (args.signal.aborted) return "";
+    try {
+      const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + gatewayKey, "Lovable-API-Key": gatewayKey, "X-Lovable-AIG-SDK": "tanstack-ai", "Content-Type": "application/json" },
+        body: JSON.stringify({ model, stream: false, temperature: 0.75, max_tokens: 180, messages }),
+        signal: args.signal,
+      });
+      if (!response.ok) continue;
+      const payload = await response.json() as { choices?: { message?: { content?: string } }[] };
+      const message = payload.choices?.[0]?.message?.content?.trim() ?? "";
+      if (message) return message;
+    } catch {
+      if (args.signal.aborted) return "";
+    }
+  }
+  return "";
+}
 async function recoverTruncatedReactWithGateway(args: { question: string; partialCode: string; existingCode: string | null; signal: AbortSignal }): Promise<{ code: string; model: string } | null> {
   const apiKey = process.env["LOVABLE_API_KEY"];
   if (!apiKey || args.signal.aborted) return null;
@@ -420,6 +453,7 @@ export const Route = createFileRoute("/api/ai")({
                   systemText += "\n\nEl usuario adjuntó imágenes pero todavía no ha dicho si quiere incluirlas en el vídeo. Pregúntale de forma breve y natural si desea usar esas imágenes como referencias. No generes todavía el vídeo ni afirmes que comenzaste.";
                 } else if (decision.action === "create_video") {
                   creatingVideo = true;
+                  if (decision.explanation) emit({ type: "reasoning", text: decision.explanation + "\n" });
                   if (!decision.useReferences) images = [];
                   chain = decision.useReferences ? [...vision] : [requested ?? defaultModel, defaultModel, ...fallbacks];
                   emit({ type: "step", id: "video-creator", kind: "video", label: "Creando vídeo con Canvas", state: "run" });
@@ -604,7 +638,7 @@ export const Route = createFileRoute("/api/ai")({
                 const match = result.ok ? source.match(/\x60\x60\x60bright-video\s*([\s\S]*?)\x60\x60\x60/i) : null;
                 const code = match?.[1]?.trim() ?? "";
                 const unsafe = /\b(?:fetch|XMLHttpRequest|WebSocket|document|window|localStorage|sessionStorage|importScripts|eval|Function)\b|<\/script/i.test(code);
-                if (result.ok && code.length >= 80 && code.length <= 16000 && !unsafe && /\\bctx\\./.test(code) && /\\btime\\b/.test(code)) {
+                if (result.ok && code.length >= 80 && code.length <= 16000 && !unsafe && /\bctx\./.test(code) && /\btime\b/.test(code)) {
                   const block = "```bright-video\n" + code + "\n```\n\n";
                   emit({ type: "delta", text: block });
                   await new Promise<void>((resolve) => setTimeout(resolve, 8000));
@@ -629,10 +663,21 @@ export const Route = createFileRoute("/api/ai")({
                     result = { ...result, text: block };
                   }
                 } else {
-                  emit({ type: "step", id: "video-creator", kind: "video", label: "No se pudo preparar el vídeo", state: "fail", reason: "El código de animación no pasó la validación." });
-                  const failure = "No pude preparar el vídeo en este intento. Puedes volver a intentarlo con una descripción un poco más concreta.";
-                  emit({ type: "delta", text: failure });
-                  result = { ...result, ok: false, text: failure, error: "video_code_invalid" };
+                  const validationReason = !result.ok
+                    ? String(result.error ?? "El proveedor terminó sin completar la generación.")
+                    : !match
+                      ? "El modelo no devolvió el bloque bright-video esperado."
+                      : code.length < 80
+                        ? "El bloque de animación quedó demasiado corto."
+                        : code.length > 16000
+                          ? "El bloque de animación superó el tamaño permitido."
+                          : unsafe
+                            ? "El bloque incluyó una API que no está permitida en el entorno aislado."
+                            : "El bloque no incluyó las referencias necesarias a ctx y time.";
+                  emit({ type: "step", id: "video-creator", kind: "video", label: "No se pudo preparar el vídeo", state: "fail", reason: validationReason });
+                  const failureMessage = await generateVideoFailureMessage({ question, history: history.map((m) => ({ role: m.role, content: m.content })), failure: validationReason, signal: request.signal });
+                  if (failureMessage) emit({ type: "delta", text: failureMessage });
+                  result = { ...result, ok: false, text: failureMessage, error: "video_generation_failed:" + validationReason };
                 }
                 }
               }
