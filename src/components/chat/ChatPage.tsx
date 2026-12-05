@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -391,6 +391,20 @@ export function ChatPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const messageActionsRef = useRef({
+    regenerate: () => {},
+    edit: (_index: number, _text: string) => {},
+    submitForm: (_index: number, _prompt: string) => {},
+  });
+  messageActionsRef.current = {
+    regenerate,
+    edit: editAndResend,
+    submitForm: (index, prompt) => { void send(prompt, [], msgs.slice(0, index + 1)); },
+  };
+  const handleMessageRegenerate = useCallback(() => messageActionsRef.current.regenerate(), []);
+  const handleMessageEdit = useCallback((index: number, text: string) => messageActionsRef.current.edit(index, text), []);
+  const handleMessageFormSubmit = useCallback((index: number, prompt: string) => messageActionsRef.current.submitForm(index, prompt), []);
+
   const lastAssistant = msgs.length && msgs[msgs.length - 1]?.role === "assistant" ? msgs.length - 1 : -1;
 
   const sidebar = (
@@ -484,9 +498,10 @@ export function ChatPage() {
                   avatarUrl={typeof user?.user_metadata?.avatar_url === "string" ? user.user_metadata.avatar_url : typeof user?.user_metadata?.picture === "string" ? user.user_metadata.picture : undefined}
                   canRegenerate={i === lastAssistant && !busy && !m.pending}
                   canEdit={m.role === "user" && !busy}
-                  onRegenerate={regenerate}
-                  onEdit={(t) => editAndResend(i, t)}
-                  onMessageFormSubmit={(prompt) => void send(prompt, [], msgs.slice(0, i + 1))}
+                  onRegenerate={handleMessageRegenerate}
+                  messageIndex={i}
+                  onEdit={handleMessageEdit}
+                  onMessageFormSubmit={handleMessageFormSubmit}
                 />
               ))}
             </div>
@@ -533,15 +548,11 @@ export function ChatPage() {
               </Button>
               <div className="relative min-w-0 flex-1">
                 <div
+                  key={input}
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words px-1 py-2.5 text-base leading-6 text-foreground md:text-sm md:leading-5"
+                  className="bright-typed-text pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words px-1 py-2.5 text-base leading-6 text-foreground md:text-sm md:leading-5"
                 >
-                  {Array.from(input).map((char, index) => (
-                    char === "\n"
-                      ? <br key={`${index}-newline`} />
-                      : <span key={`${index}-${char}`} className="bright-typed-char">{char}</span>
-                  ))}
-                  {input.endsWith("\n") && <span className="inline-block w-0" />}
+                  {input}
                 </div>
                 <Textarea
                   ref={taRef}
@@ -636,7 +647,7 @@ function AttImage({ att, className }: { att: ImageAtt; className?: string }) {
   return <img src={src} alt={att.name} className={className} loading="lazy" />;
 }
 
-function MessageRow({ msg, avatarUrl, canRegenerate, canEdit, onRegenerate, onEdit, onMessageFormSubmit }: { msg: ChatMsg; avatarUrl?: string; canRegenerate: boolean; canEdit: boolean; onRegenerate: () => void; onEdit: (t: string) => void; onMessageFormSubmit: (prompt: string) => void }) {
+const MessageRow = memo(function MessageRow({ msg, avatarUrl, canRegenerate, canEdit, messageIndex, onRegenerate, onEdit, onMessageFormSubmit }: { msg: ChatMsg; avatarUrl?: string; canRegenerate: boolean; canEdit: boolean; messageIndex: number; onRegenerate: () => void; onEdit: (index: number, text: string) => void; onMessageFormSubmit: (index: number, prompt: string) => void }) {
   const [copied, setCopied] = useState(false);
   const [shareUrl, setShareUrl] = useState("");
   const [shareToken, setShareToken] = useState("");
@@ -796,7 +807,7 @@ function MessageRow({ msg, avatarUrl, canRegenerate, canEdit, onRegenerate, onEd
             <Textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={3} autoFocus className="resize-none border-0 shadow-none focus-visible:ring-0" />
             <div className="mt-2 flex justify-end gap-2">
               <Button size="sm" variant="ghost" onClick={() => { setEditing(false); setDraft(msg.content); }}>Cancelar</Button>
-              <Button size="sm" variant="brand" disabled={!draft.trim()} onClick={() => { setEditing(false); onEdit(draft); }}>Enviar</Button>
+              <Button size="sm" variant="brand" disabled={!draft.trim()} onClick={() => { setEditing(false); onEdit(messageIndex, draft); }}>Enviar</Button>
             </div>
           </div>
         ) : (
@@ -903,7 +914,7 @@ function MessageRow({ msg, avatarUrl, canRegenerate, canEdit, onRegenerate, onEd
       </div>
     </div>
   );
-}
+});
 
 function IconBtn({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
   return (
