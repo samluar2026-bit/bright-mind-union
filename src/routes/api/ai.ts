@@ -7,7 +7,7 @@ const Msg = z.object({
   role: z.enum(["user", "assistant"]),
   content: z.string().max(2_500_000),
   docs: z.array(DocIn).max(10).optional(),
-  images: z.array(z.string().max(7_000_000)).max(3).optional(),
+  images: z.array(z.string().max(7_000_000)).max(10).optional(),
 });
 
 const Body = z.object({
