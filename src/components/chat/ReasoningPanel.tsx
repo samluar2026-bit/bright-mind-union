@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Brain, Check, ChevronDown, FileText, Globe, Link2, Loader2, X, Search, Sparkles, Video, Code2, Pencil, Bot, Music2 } from "lucide-react";
+import { Brain, Check, ChevronDown, FileText, Globe, Link2, Loader2, X, Search, Sparkles, Video, Code2, Pencil, Bot, Music2, Image as ImageIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Step } from "@/lib/ai-client";
 import { cn } from "@/lib/utils";
@@ -21,7 +21,7 @@ export function interleave(reasoning: string, steps: Step[]) {
   return parts.filter((p) => p.type === "step" || p.text.trim());
 }
 
-const KIND_ICON = { search: Globe, read: Link2, digest: FileText, image_search: Search, image_create: Sparkles, video: Video, create_web: Code2, edit_web: Pencil, agent: Bot, music: Music2 } as const;
+const KIND_ICON = { search: Globe, read: Link2, digest: FileText, image_search: Search, image_create: ImageIcon, video: Video, create_web: Code2, edit_web: Pencil, agent: Bot, music: Music2 } as const;
 
 function StepLine({ step }: { step: Step }) {
   const Icon = KIND_ICON[step.kind] ?? Globe;
