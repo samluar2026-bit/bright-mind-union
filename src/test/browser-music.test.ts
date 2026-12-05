@@ -20,6 +20,14 @@ describe("browser music composition", () => {
       action: "create_music", query: "", count: 1, explanation: "Prepararé una composición",
     });
   });
+  it("routes video creation and asks before using attached image references", () => {
+    expect(parseMediaDecision('{"action":"create_video","useReferences":true}')).toEqual({
+      action: "create_video", query: "", count: 1, explanation: "", useReferences: true,
+    });
+    expect(parseMediaDecision('{"action":"ask_video_references"}')?.action).toBe("ask_video_references");
+    expect(MEDIA_DECISION_PROMPT).toContain("ask_video_references");
+    expect(MEDIA_DECISION_PROMPT).toContain("Canvas 2D");
+  });
   it("uses semantic intent and conversation context rather than keyword matching", () => {
     expect(MEDIA_DECISION_PROMPT).toContain("intención semántica");
     expect(MEDIA_DECISION_PROMPT).toContain("No dependas de palabras clave");
