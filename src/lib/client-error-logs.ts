@@ -3,7 +3,7 @@ export type ClientErrorLevel = "info" | "warning" | "error";
 export type ClientErrorLog = {
   id: string;
   timestamp: string;
-  kind: "JavaScript" | "Promesa" | "Consola" | "HTTP" | "Voz" | "Sistema" | "IA";
+  kind: "JavaScript" | "Promesa" | "Consola" | "HTTP" | "Voz" | "Sistema" | "IA" | "Memoria";
   level: ClientErrorLevel;
   message: string;
   reason?: string;
@@ -112,6 +112,28 @@ export function recordAiOperationDiagnostic(args: {
     durationMs: args.durationMs,
     code: args.code ? clean(args.code) : undefined,
     location: safeLocation(args.location),
+  });
+}
+
+
+export function recordClientMemoryDiagnostic(args: {
+  operation: string;
+  level: ClientErrorLevel;
+  message: string;
+  reason?: string;
+  code?: string;
+}) {
+  if (typeof window === "undefined") return;
+  const safeMessage = clean(args.message);
+  const safeCode = args.code ? clean(args.code) : undefined;
+  writeLog({
+    kind: "Memoria",
+    level: args.level,
+    message: safeMessage,
+    reason: args.reason ? clean(args.reason) : inferReason(safeMessage),
+    operation: clean(args.operation),
+    code: safeCode,
+    location: window.location.pathname,
   });
 }
 
