@@ -936,7 +936,6 @@ function ChatSettings({ prefs, setPrefs }: { prefs: ReturnType<typeof usePrefs>[
   };
 
   useEffect(() => {
-    if (!memoryOpen) return;
     let active = true;
     setMemoryLoading(true);
     setMemoryError("");
@@ -950,7 +949,7 @@ function ChatSettings({ prefs, setPrefs }: { prefs: ReturnType<typeof usePrefs>[
       .catch((error) => active && setMemoryError(error instanceof Error ? error.message : "No se pudo cargar la memoria."))
       .finally(() => active && setMemoryLoading(false));
     return () => { active = false; };
-  }, [memoryOpen]);
+  }, []);
 
   const updateMemory = async (method: "PATCH" | "DELETE", body: unknown) => {
     setMemorySaving(true);
@@ -1013,12 +1012,17 @@ function ChatSettings({ prefs, setPrefs }: { prefs: ReturnType<typeof usePrefs>[
           />
           <p className="mt-1 text-[10px] text-muted-foreground">Se guardan en este navegador y se aplican a tus próximos mensajes.</p>
         </div>
-        <div className="border-t pt-3">
-          <Button variant="outline" className="w-full justify-start gap-2" onClick={() => setMemoryOpen(true)}>
-            <Brain className="h-4 w-4 text-primary" /> Memoria inteligente
-          </Button>
-          <p className="mt-1 text-[11px] text-muted-foreground">Activa la memoria y administra los recuerdos de Bright.</p>
+        <div className="flex items-center justify-between gap-3 border-t pt-3">
+          <div className="min-w-0">
+            <Label htmlFor="chat-memory">Memoria inteligente</Label>
+            <p className="text-[11px] text-muted-foreground">{memoryLoading ? "Comprobando memoria…" : memoryEnabled ? "Bright puede usar tus recuerdos." : "Permite que Bright recuerde detalles útiles."}</p>
+          </div>
+          {memoryLoading ? <Loader2 className="h-5 w-5 animate-spin text-primary" /> : (
+            <Switch id="chat-memory" checked={memoryEnabled} disabled={memorySaving} onCheckedChange={(value) => void updateMemory("PATCH", { enabled: value })} />
+          )}
         </div>
+        <Button variant="ghost" size="sm" className="w-full justify-start" onClick={() => setMemoryOpen(true)}>Administrar recuerdos ({memories.length})</Button>
+        {memoryError && <p role="alert" className="text-xs text-destructive">{memoryError}</p>}
         <Dialog open={memoryOpen} onOpenChange={setMemoryOpen}>
           <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg">
             <DialogHeader>
@@ -1029,9 +1033,7 @@ function ChatSettings({ prefs, setPrefs }: { prefs: ReturnType<typeof usePrefs>[
                 <p className="text-sm font-medium">Activar memoria inteligente</p>
                 <p className="text-xs text-muted-foreground">{memoryEnabled ? "La memoria está activada" : "Desactivada"}</p>
               </div>
-              {memoryLoading ? <Loader2 className="h-5 w-5 animate-spin text-primary" /> : (
-                <Switch checked={memoryEnabled} disabled={memorySaving} onCheckedChange={(value) => void updateMemory("PATCH", { enabled: value })} />
-              )}
+              <span className="text-xs text-muted-foreground">{memoryEnabled ? "Activada" : "Desactivada"}</span>
             </div>
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
