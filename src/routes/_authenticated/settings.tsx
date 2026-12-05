@@ -5,8 +5,6 @@ import { Brain, Check, Loader2, Trash2, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 
-type Memory = { id: string; content: string; created_at: string };
-
 export const Route = createFileRoute("/_authenticated/settings")({
   head: () => ({ meta: [{ title: "Configuración — POWERFUL AI" }, { name: "description", content: "Configuración en POWERFUL AI." }] }),
   component: SettingsPage,
@@ -23,7 +21,7 @@ function SettingsPage() {
     setEnabled: updateEnabled,
     deleteMemory,
     deleteAll,
-  } = useSmartMemory(user?.id);
+  } = useSmartMemory(user?.is_anonymous ? undefined : user?.id);
 
   const toggle = async (next: boolean) => {
     await updateEnabled(next);
