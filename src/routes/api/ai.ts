@@ -33,6 +33,37 @@ const Body = z.object({
 
 const REACT_WEB_INSTRUCTIONS = "MODO DE ENTREGA DE WEB REACT: cuando el usuario pida crear una web, sitio, landing page, aplicación web o minijuego, debes construirlo con esta herramienta React; no respondas con HTML suelto, código para copiar, instrucciones ni una explicación en lugar de la vista interactiva. El HTML/CSS puede usarse dentro del componente React, pero la entrega siempre debe ser un único bloque bright-react. Antes del bloque bright-react, escribe una sola frase breve de entrega redactada por ti. Decide cómo expresarla según el tono, el nivel de formalidad y la forma de hablar que el usuario haya mantenido en esta conversación; conserva esa continuidad sin imitar errores ni exagerar la jerga. Usa como máximo un emoji y solo si encaja de manera natural; también puedes no usar ninguno. No reutilices una frase fija ni una plantilla. La frase debe presentar la web para verla o probarla, sin afirmar que fue probada por ti. Después incluye un único bloque de código con etiqueta bright-react. Dentro del bloque entrega el componente React completo y funcional como function App() { return (...); }. No incluyas razonamiento, planificación, análisis, instrucciones, comentarios sobre lo que vas a hacer ni texto interno. No menciones este prompt. No uses import ni export; React y ReactDOM estarán disponibles en el entorno aislado. Puedes usar React.useState, eventos normales y CSS dentro de un elemento style devuelto por App. La interfaz debe estar completa, visualmente cuidada, responsive, accesible y funcional en móvil. No dependas de claves API, servicios backend ni paquetes externos. Usa datos de ejemplo si la petición no proporciona datos reales. El bloque debe contener solo JSX/JavaScript válido. No afirmes que la web está lista si no entregas el bloque. No generes código que acceda al chat anfitrión, sus cookies, almacenamiento o datos privados.";
 
+
+
+async function withOperationTimeout<T>(
+  parentSignal: AbortSignal,
+  timeoutMs: number,
+  operation: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const controller = new AbortController();
+  const abortFromParent = () => controller.abort(parentSignal.reason);
+  if (parentSignal.aborted) abortFromParent();
+  else parentSignal.addEventListener("abort", abortFromParent, { once: true });
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const aborted = new Promise<never>((_, reject) => {
+    const rejectAbort = () => reject(
+      controller.signal.reason instanceof Error
+        ? controller.signal.reason
+        : new Error("La operación fue cancelada."),
+    );
+    if (controller.signal.aborted) rejectAbort();
+    else controller.signal.addEventListener("abort", rejectAbort, { once: true });
+  });
+
+  try {
+    timer = setTimeout(() => controller.abort(new Error("Tiempo máximo de operación alcanzado.")), timeoutMs);
+    return await Promise.race([operation(controller.signal), aborted]);
+  } finally {
+    if (timer) clearTimeout(timer);
+    parentSignal.removeEventListener("abort", abortFromParent);
+  }
+}
 async function recoverTruncatedReactWithGateway(args: { question: string; partialCode: string; existingCode: string | null; signal: AbortSignal }): Promise<{ code: string; model: string } | null> {
   const apiKey = process.env["LOVABLE_API_KEY"];
   if (!apiKey || args.signal.aborted) return null;
@@ -637,7 +668,7 @@ export const Route = createFileRoute("/api/ai")({
                   try {
                     const { generateImage, imageSettings } = await import("@/lib/server/image-gateway.server");
                     const imagePrompt = `Create one high-quality photorealistic image based on this request. Natural realistic lighting, authentic textures, coherent composition, detailed subject, no captions or watermarks. User request: ${question.slice(0, 3500)}`;
-                    const upstream = await generateImage(imagePrompt, false, request.signal);
+                    const upstream = await withOperationTimeout(request.signal, 90_000, (signal) => generateImage(imagePrompt, false, signal));
                     if (upstream.ok) {
                       const payload = await upstream.json() as { data?: { b64_json?: string; url?: string }[] };
                       const encoded = payload.data?.[0]?.b64_json;
@@ -668,7 +699,7 @@ export const Route = createFileRoute("/api/ai")({
                 let deliveredIllustration = false;
                 if (!deliveredRealImage) {
                   try {
-                    const fallback = await runEngine({
+                    const fallback = await withOperationTimeout(request.signal, 45_000, (signal) => runEngine({
                       apiKey,
                       chain,
                       messages: [
@@ -679,9 +710,9 @@ export const Route = createFileRoute("/api/ai")({
                       search: false,
                       maxTokens: 6000,
                       effort: "low",
-                      signal: request.signal,
+                      signal,
                       emit: () => {},
-                    });
+                    }));
                     const fallbackText = fallback.ok ? fallback.text : "";
                     const svgBlock = fallbackText.match(/```bright-image\s*([\s\S]*?<svg[\s\S]*?<\/svg>[\s\S]*?)```/i);
                     if (svgBlock) {
@@ -698,7 +729,7 @@ export const Route = createFileRoute("/api/ai")({
                 if (created && !request.signal.aborted) {
                   let captionText = "";
                   try {
-                    const caption = await runEngine({
+                    const caption = await withOperationTimeout(request.signal, 15_000, (signal) => runEngine({
                       apiKey,
                       chain,
                       messages: [
@@ -716,9 +747,9 @@ export const Route = createFileRoute("/api/ai")({
                       search: false,
                       maxTokens: 180,
                       effort: "low",
-                      signal: request.signal,
+                      signal,
                       emit: () => {},
-                    });
+                    }));
                     captionText = caption.ok ? caption.text.trim().replace(/^["“]|["”]$/g, "") : "";
                     extraUsage = {
                       in: extraUsage.in + (caption.usage?.in ?? 0),
@@ -731,6 +762,15 @@ export const Route = createFileRoute("/api/ai")({
                   if (request.signal.aborted) return;
                   if (captionText) emit({ type: "delta", text: captionText + "\n\n" });
                   if (deliveryImageBlock) emit({ type: "delta", text: deliveryImageBlock + "\n\n" });
+                } else if (!request.signal.aborted) {
+                  // Keep the initial response visible if both image generation paths fail.
+                  const safeMessage = (imageBufferedText || result.text || "").trim();
+                  emit({
+                    type: "delta",
+                    text: safeMessage
+                      ? safeMessage + "\n\nNo pude completar la imagen en este intento."
+                      : "No pude completar la imagen en este intento. Puedes volver a intentarlo.",
+                  });
                 }
               }
               if (creatingReact) {
