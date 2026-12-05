@@ -383,7 +383,7 @@ export const Route = createFileRoute("/api/ai")({
               let editingReactRequest = false;
               if (creatingReact) systemText += "\n" + REACT_WEB_INSTRUCTIONS;
               let videoAnalysisSelected = false;
-              let creatingMusic = false;
+              let creatingMusic = false;\n              let creatingVideo = false;\n              let videoBufferedText = "";
               let creatingMessageForm = false;
               let messageFormBufferedText = "";
               let musicAfterUpdates: string[] = [];
@@ -414,7 +414,15 @@ export const Route = createFileRoute("/api/ai")({
                 const choice = await decideMedia({ apiKey, chain, question: lastUser?.content ?? question, conversationContext: body.messages.slice(-10, -1).map((m) => `${m.role}: ${m.content.slice(0, 1200)}`).join("\n"), webSearch: body.webSearch, hasAttachedImage: images.length > 0, hasExistingReact, signal: request.signal, emit });
                 mediaUsage = choice.usage ?? mediaUsage;
                 const decision = choice.decision;
-                if (decision.action === "create_message_form") {
+                if (decision.action === "ask_video_references") {
+                  systemText += "\\n\\nEl usuario adjuntó imágenes pero todavía no ha dicho si quiere incluirlas en el vídeo. Pregúntale de forma breve y natural si desea usar esas imágenes como referencias. No generes todavía el vídeo ni afirmes que comenzaste.";
+                } else if (decision.action === "create_video") {
+                  creatingVideo = true;
+                  if (!decision.useReferences) images = [];
+                  chain = [requested ?? defaultModel, defaultModel, ...fallbacks];
+                  emit({ type: "step", id: "video-creator", kind: "video", label: "Creando vídeo con Canvas", state: "run" });
+                  systemText += "\\n\\nCREADOR DE VÍDEO DE BRIGHT: entrega exclusivamente un bloque de código etiquetado bright-video. Dentro escribe SOLO el cuerpo JavaScript de una función que recibe (ctx, canvas, time), donde time son segundos desde el inicio. Dibuja una animación original y completa en canvas 1280x720, con composición cuidada, movimiento fluido, fondos, iluminación, profundidad y varios elementos coherentes con la petición. La animación durará 6 segundos y el navegador la grabará como archivo WebM. Usa únicamente operaciones de Canvas 2D (ctx, canvas, time, Math); no uses DOM, window, document, fetch, APIs externas, imports, eval, Function, temporizadores ni recursos externos. No escribas function wrapper, HTML, CSS, explicaciones ni texto fuera del bloque. El código debe redibujar el fotograma completo en cada llamada y usar time para animar. Si hay imágenes de referencia adjuntas, úsalas como guía visual; no inventes que se incorporaron como archivos si no recibiste ninguna. No afirmes que el vídeo ya está listo.";
+                } else if (decision.action === "create_message_form") {
                   creatingMessageForm = true;
                   if (decision.explanation) emit({ type: "reasoning", text: decision.explanation + "\n" });
                   emit({ type: "step", id: "message-form-creator", kind: "message_form", label: "Creador de formularios de mensajes", state: "run" });
@@ -563,11 +571,11 @@ export const Route = createFileRoute("/api/ai")({
                   partial: body.resumePartial,
                   signal: request.signal,
                   emit: (event) => {
-                    if (creatingMessageForm && event.type === "delta") { messageFormBufferedText += event.text; return; }
+                    if (creatingMessageForm && event.type === "delta") { messageFormBufferedText += event.text; return; }\n                    if (creatingVideo && event.type === "delta") { videoBufferedText += event.text; return; }
                     if (creatingReact && event.type === "delta") { reactBufferedText += event.text; return; }
                     if (creatingMusic && event.type === "delta") { musicBufferedText += event.text; return; }
                     if (creatingImage && event.type === "delta") { imageBufferedText += event.text; return; }
-                    if ((creatingReact || creatingMusic) && event.type === "reasoning") return;
+                    if ((creatingReact || creatingMusic || creatingVideo) && event.type === "reasoning") return;
                     if (event.type === "sources") {
                       for (const source of event.sources) if (!sources.some((s) => s.url === source.url)) sources.push(source);
                       emit({ type: "sources", sources });
@@ -581,6 +589,42 @@ export const Route = createFileRoute("/api/ai")({
                 emit({ type: "status", state: "generating" });
               }
               if (!result) return;
+              if (creatingVideo) {
+                const source = result.text || videoBufferedText;
+                const match = result.ok ? source.match(/\\x60\\x60\\x60bright-video\\s*([\\s\\S]*?)\\x60\\x60\\x60/i) : null;
+                const code = match?.[1]?.trim() ?? "";
+                const unsafe = /\\b(?:fetch|XMLHttpRequest|WebSocket|document|window|localStorage|sessionStorage|importScripts|eval|Function)\\b|<\\/script/i.test(code);
+                if (result.ok && code.length >= 80 && code.length <= 16000 && !unsafe && /\\bctx\\./.test(code) && /\\btime\\b/.test(code)) {
+                  const block = "```bright-video\\n" + code + "\\n```\\n\\n";
+                  emit({ type: "delta", text: block });
+                  await new Promise<void>((resolve) => setTimeout(resolve, 8000));
+                  if (request.signal.aborted) return;
+                  emit({ type: "step", id: "video-creator", kind: "video", label: "Vídeo preparado", state: "ok" });
+                  await new Promise<void>((resolve) => setTimeout(resolve, 2000));
+                  if (request.signal.aborted) return;
+                  const caption = await runEngine({
+                    apiKey, chain,
+                    messages: [
+                      { role: "system", content: "Eres Bright. Escribe la respuesta natural que acompaña al vídeo que acaba de terminar. Mantén el idioma, tono y nivel de informalidad del usuario. Sé breve, contextual y puedes usar emojis si encajan. No menciones código, Canvas, grabación, herramientas ni razonamiento interno. No afirmes detalles que no estén en la petición. Devuelve solo una o dos frases." },
+                      ...history.slice(-6),
+                      { role: "user", content: "Petición original: " + question.slice(0, 1800) + "\\nEl vídeo se ha generado correctamente en el navegador. Redacta la respuesta final para acompañarlo." }
+                    ],
+                    temperature: 0.75, search: false, maxTokens: 140, effort: "low", signal: request.signal, emit: () => {},
+                  });
+                  const finalText = caption.ok ? caption.text.trim() : "";
+                  if (finalText) {
+                    emit({ type: "delta", text: finalText });
+                    result = { ...result, text: block + finalText, usage: { in: (result.usage?.in ?? 0) + (caption.usage?.in ?? 0), out: (result.usage?.out ?? 0) + (caption.usage?.out ?? 0) } };
+                  } else {
+                    result = { ...result, text: block };
+                  }
+                } else {
+                  emit({ type: "step", id: "video-creator", kind: "video", label: "No se pudo preparar el vídeo", state: "fail", reason: "El código de animación no pasó la validación." });
+                  const failure = "No pude preparar el vídeo en este intento. Puedes volver a intentarlo con una descripción un poco más concreta.";
+                  emit({ type: "delta", text: failure });
+                  result = { ...result, ok: false, text: failure, error: "video_code_invalid" };
+                }
+              }
               if (creatingMessageForm) {
                 const formText = result.text || messageFormBufferedText;
                 const formBlock = formText.match(/```bright-message-form\s*([\s\S]*?)```/i);
