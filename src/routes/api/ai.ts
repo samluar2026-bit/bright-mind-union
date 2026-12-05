@@ -568,12 +568,13 @@ export const Route = createFileRoute("/api/ai")({
                   temperature: body.temperature,
                   search: Boolean(search),
                   allowGeminiFallback: true,
-                  maxTokens: creatingMusic ? 2000 : undefined,
-                  effort: creatingMusic ? "low" : undefined,
+                  maxTokens: creatingVideo ? 6000 : creatingMusic ? 2000 : undefined,
+                  effort: creatingVideo || creatingMusic ? "low" : undefined,
                   partial: body.resumePartial,
                   signal: request.signal,
                   emit: (event) => {
-                    if (creatingMessageForm && event.type === "delta") { messageFormBufferedText += event.text; return; }\n                    if (creatingVideo && event.type === "delta") { videoBufferedText += event.text; return; }
+                    if (creatingMessageForm && event.type === "delta") { messageFormBufferedText += event.text; return; }
+                    if (creatingVideo && event.type === "delta") { videoBufferedText += event.text; return; }
                     if (creatingReact && event.type === "delta") { reactBufferedText += event.text; return; }
                     if (creatingMusic && event.type === "delta") { musicBufferedText += event.text; return; }
                     if (creatingImage && event.type === "delta") { imageBufferedText += event.text; return; }
