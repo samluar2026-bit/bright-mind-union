@@ -1,3 +1,4 @@
+import type React from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, Globe, Eye, Code2, ShieldCheck, Zap, FileSearch, RefreshCcw, MessagesSquare, Quote } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -53,42 +54,44 @@ function Home() {
       <section className="relative overflow-hidden">
         <div className="absolute inset-0 bg-hero" />
         <div className="absolute inset-0 grid-lines [mask-image:radial-gradient(ellipse_at_center,black_30%,transparent_75%)]" />
-        <div className="relative mx-auto grid max-w-[1400px] items-center gap-10 px-5 pb-16 pt-14 lg:grid-cols-[1.1fr_0.9fr] lg:pb-24 lg:pt-20">
-          <div>
-            <span className="glass inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium text-muted-foreground">
-              <Zap className="h-3.5 w-3.5 text-neon" /> Chat · Web en vivo · Visión · 45+ herramientas
-            </span>
-            <h1 className="mt-5 text-4xl font-extrabold leading-[1.05] sm:text-6xl">
-              POWERFUL <span className="text-brand">AI</span>
-            </h1>
-            <p className="mt-3 font-display text-lg font-semibold tracking-[0.25em] text-muted-foreground sm:text-xl">UNLEASH THE POWER OF AI</p>
-            <p className="mt-5 max-w-xl text-base text-muted-foreground sm:text-lg">
-              Un solo ecosistema con inteligencia artificial real: conversa, busca en internet, analiza imágenes y documentos, programa y crea.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Button asChild variant="brand" size="lg"><Link to="/chat">Empezar ahora <ArrowRight /></Link></Button>
-              <Button asChild variant="glass" size="lg"><Link to="/tools">Explorar herramientas</Link></Button>
-            </div>
-          </div>
-          <div className="relative mx-auto aspect-square w-full max-w-[420px]">
+        <div className="relative mx-auto flex max-w-[1400px] flex-col items-center px-5 pb-16 pt-10 text-center lg:pb-24 lg:pt-14">
+          <div className="relative aspect-square w-full max-w-[340px] sm:max-w-[400px]">
             <div className="absolute inset-[8%] rounded-full border border-glass-border" />
             <div className="absolute inset-[22%] rounded-full border border-dashed border-glass-border" />
             <div className="absolute inset-[30%] rounded-full bg-brand opacity-20 blur-3xl" />
             <div className="absolute inset-0 grid place-items-center">
-              <div className="glass grid h-40 w-40 place-items-center rounded-[2.2rem] shadow-glow animate-float sm:h-48 sm:w-48">
-                <LogoMark animated className="h-24 w-24 sm:h-28 sm:w-28" />
+              <div className="glass grid h-36 w-36 place-items-center rounded-[2.2rem] shadow-glow animate-hero-core sm:h-44 sm:w-44">
+                <LogoMark animated className="h-20 w-20 sm:h-24 sm:w-24" />
               </div>
             </div>
             {[
-              { icon: MessagesSquare, label: "Chat", pos: "left-0 top-[18%]" },
-              { icon: Globe, label: "Web en vivo", pos: "right-0 top-[12%]" },
-              { icon: Eye, label: "Visión", pos: "left-[4%] bottom-[14%]" },
-              { icon: Code2, label: "Código", pos: "right-[2%] bottom-[20%]" },
-            ].map((c) => (
-              <span key={c.label} className={`glass absolute ${c.pos} inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium`}>
+              { icon: MessagesSquare, label: "Chat", pos: "left-0 top-[16%]", x: "60%", y: "80%" },
+              { icon: Globe, label: "Web en vivo", pos: "right-0 top-[12%]", x: "-50%", y: "90%" },
+              { icon: Eye, label: "Visión", pos: "left-[4%] bottom-[14%]", x: "60%", y: "-90%" },
+              { icon: Code2, label: "Código", pos: "right-[2%] bottom-[18%]", x: "-60%", y: "-80%" },
+            ].map((c, i) => (
+              <span
+                key={c.label}
+                style={{ "--to-x": c.x, "--to-y": c.y, animationDelay: `${i * 0.08}s` } as React.CSSProperties}
+                className={`glass absolute ${c.pos} inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium animate-hero-join`}
+              >
                 <c.icon className="h-4 w-4 text-neon" /> {c.label}
               </span>
             ))}
+          </div>
+          <span className="glass mt-6 inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium text-muted-foreground">
+            <Zap className="h-3.5 w-3.5 text-neon" /> Chat · Web en vivo · Visión · 45+ herramientas
+          </span>
+          <h1 className="mt-5 text-4xl font-extrabold leading-[1.05] sm:text-6xl">
+            POWERFUL <span className="text-brand">AI</span>
+          </h1>
+          <p className="mt-3 font-display text-lg font-semibold tracking-[0.25em] text-muted-foreground sm:text-xl">UNLEASH THE POWER OF AI</p>
+          <p className="mt-5 max-w-xl text-base text-muted-foreground sm:text-lg">
+            Un solo ecosistema con inteligencia artificial real: conversa, busca en internet, analiza imágenes y documentos, programa y crea.
+          </p>
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <Button asChild variant="brand" size="lg"><Link to="/chat">Empezar ahora <ArrowRight /></Link></Button>
+            <Button asChild variant="glass" size="lg"><Link to="/tools">Explorar herramientas</Link></Button>
           </div>
         </div>
       </section>

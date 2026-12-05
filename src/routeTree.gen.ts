@@ -32,7 +32,9 @@ import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedSubscriptionRouteImport } from './routes/_authenticated/subscription'
 import { Route as ApiAiRouteImport } from './routes/api/ai'
 import { Route as ApiGenerateImageRouteImport } from './routes/api/generate-image'
+import { Route as ApiMemoryRouteImport } from './routes/api/memory'
 import { Route as ApiSharedResponseRouteImport } from './routes/api/shared-response'
+import { Route as ApiSpeechRouteImport } from './routes/api/speech'
 import { Route as ApiTestBotRouteImport } from './routes/api/test-bot'
 import { Route as ApiTranscribeRouteImport } from './routes/api/transcribe'
 import { Route as ShareTokenRouteImport } from './routes/share.$token'
@@ -164,9 +166,19 @@ const ApiGenerateImageRoute = ApiGenerateImageRouteImport.update({
   path: '/api/generate-image',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMemoryRoute = ApiMemoryRouteImport.update({
+  id: '/api/memory',
+  path: '/api/memory',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiSharedResponseRoute = ApiSharedResponseRouteImport.update({
   id: '/api/shared-response',
   path: '/api/shared-response',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSpeechRoute = ApiSpeechRouteImport.update({
+  id: '/api/speech',
+  path: '/api/speech',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiTestBotRoute = ApiTestBotRouteImport.update({
@@ -259,14 +271,15 @@ export interface FileRoutesByFullPath {
   '/favorites': typeof AuthenticatedFavoritesRoute
   '/history': typeof AuthenticatedHistoryRoute
   '/logs': typeof AuthenticatedLogsRoute
-  '/logs': typeof AuthenticatedLogsRoute
   '/notifications': typeof AuthenticatedNotificationsRoute
   '/profile': typeof AuthenticatedProfileRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/subscription': typeof AuthenticatedSubscriptionRoute
   '/api/ai': typeof ApiAiRoute
   '/api/generate-image': typeof ApiGenerateImageRoute
+  '/api/memory': typeof ApiMemoryRoute
   '/api/shared-response': typeof ApiSharedResponseRoute
+  '/api/speech': typeof ApiSpeechRoute
   '/api/test-bot': typeof ApiTestBotRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/share/$token': typeof ShareTokenRoute
@@ -297,13 +310,16 @@ export interface FileRoutesByTo {
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/favorites': typeof AuthenticatedFavoritesRoute
   '/history': typeof AuthenticatedHistoryRoute
+  '/logs': typeof AuthenticatedLogsRoute
   '/notifications': typeof AuthenticatedNotificationsRoute
   '/profile': typeof AuthenticatedProfileRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/subscription': typeof AuthenticatedSubscriptionRoute
   '/api/ai': typeof ApiAiRoute
   '/api/generate-image': typeof ApiGenerateImageRoute
+  '/api/memory': typeof ApiMemoryRoute
   '/api/shared-response': typeof ApiSharedResponseRoute
+  '/api/speech': typeof ApiSpeechRoute
   '/api/test-bot': typeof ApiTestBotRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/share/$token': typeof ShareTokenRoute
@@ -344,7 +360,9 @@ export interface FileRoutesById {
   '/_authenticated/subscription': typeof AuthenticatedSubscriptionRoute
   '/api/ai': typeof ApiAiRoute
   '/api/generate-image': typeof ApiGenerateImageRoute
+  '/api/memory': typeof ApiMemoryRoute
   '/api/shared-response': typeof ApiSharedResponseRoute
+  '/api/speech': typeof ApiSpeechRoute
   '/api/test-bot': typeof ApiTestBotRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/share/$token': typeof ShareTokenRoute
@@ -379,14 +397,15 @@ export interface FileRouteTypes {
     | '/favorites'
     | '/history'
     | '/logs'
-    | '/logs'
     | '/notifications'
     | '/profile'
     | '/settings'
     | '/subscription'
     | '/api/ai'
     | '/api/generate-image'
+    | '/api/memory'
     | '/api/shared-response'
+    | '/api/speech'
     | '/api/test-bot'
     | '/api/transcribe'
     | '/share/$token'
@@ -417,13 +436,16 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/favorites'
     | '/history'
+    | '/logs'
     | '/notifications'
     | '/profile'
     | '/settings'
     | '/subscription'
     | '/api/ai'
     | '/api/generate-image'
+    | '/api/memory'
     | '/api/shared-response'
+    | '/api/speech'
     | '/api/test-bot'
     | '/api/transcribe'
     | '/share/$token'
@@ -463,7 +485,9 @@ export interface FileRouteTypes {
     | '/_authenticated/subscription'
     | '/api/ai'
     | '/api/generate-image'
+    | '/api/memory'
     | '/api/shared-response'
+    | '/api/speech'
     | '/api/test-bot'
     | '/api/transcribe'
     | '/share/$token'
@@ -494,7 +518,9 @@ export interface RootRouteChildren {
   TestBotRoute: typeof TestBotRoute
   ApiAiRoute: typeof ApiAiRoute
   ApiGenerateImageRoute: typeof ApiGenerateImageRoute
+  ApiMemoryRoute: typeof ApiMemoryRoute
   ApiSharedResponseRoute: typeof ApiSharedResponseRoute
+  ApiSpeechRoute: typeof ApiSpeechRoute
   ApiTestBotRoute: typeof ApiTestBotRoute
   ApiTranscribeRoute: typeof ApiTranscribeRoute
   ShareTokenRoute: typeof ShareTokenRoute
@@ -665,11 +691,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiGenerateImageRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/memory': {
+      id: '/api/memory'
+      path: '/api/memory'
+      fullPath: '/api/memory'
+      preLoaderRoute: typeof ApiMemoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/shared-response': {
       id: '/api/shared-response'
       path: '/api/shared-response'
       fullPath: '/api/shared-response'
       preLoaderRoute: typeof ApiSharedResponseRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/speech': {
+      id: '/api/speech'
+      path: '/api/speech'
+      fullPath: '/api/speech'
+      preLoaderRoute: typeof ApiSpeechRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/test-bot': {
@@ -843,7 +883,9 @@ const rootRouteChildren: RootRouteChildren = {
   TestBotRoute: TestBotRoute,
   ApiAiRoute: ApiAiRoute,
   ApiGenerateImageRoute: ApiGenerateImageRoute,
+  ApiMemoryRoute: ApiMemoryRoute,
   ApiSharedResponseRoute: ApiSharedResponseRoute,
+  ApiSpeechRoute: ApiSpeechRoute,
   ApiTestBotRoute: ApiTestBotRoute,
   ApiTranscribeRoute: ApiTranscribeRoute,
   ShareTokenRoute: ShareTokenRoute,
