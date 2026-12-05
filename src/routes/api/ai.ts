@@ -685,11 +685,14 @@ export const Route = createFileRoute("/api/ai")({
                         deliveredRealImage = true;
                         await recordUsage({ user_id: userId, kind: "image", provider: "lovable-ai", model: imageSettings.model, status: "ok" });
                       } else if (payload.data?.[0]?.url) {
-                        const remote = await withOperationTimeout(request.signal, 20_000, (signal) => fetch(payload.data![0]!.url!, { signal }));
-                        if (remote.ok) {
+                        const remoteData = await withOperationTimeout(request.signal, 20_000, async (signal) => {
+                          const remote = await fetch(payload.data![0]!.url!, { signal });
+                          if (!remote.ok) return null;
                           const mime = remote.headers.get("Content-Type")?.startsWith("image/") ? remote.headers.get("Content-Type")! : "image/png";
-                          const remoteBytes = await withOperationTimeout(request.signal, 20_000, (signal) => remote.arrayBuffer());
-                          const encodedUrl = `data:${mime};base64,${Buffer.from(remoteBytes).toString("base64")}`;
+                          return { mime, bytes: await remote.arrayBuffer() };
+                        });
+                        if (remoteData) {
+                          const encodedUrl = `data:${remoteData.mime};base64,${Buffer.from(remoteData.bytes).toString("base64")}`;
                           deliveryImageBlock = "```bright-image\n" + encodedUrl + "\n```";
                           deliveredRealImage = true;
                           await recordUsage({ user_id: userId, kind: "image", provider: "lovable-ai", model: imageSettings.model, status: "ok" });
