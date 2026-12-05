@@ -16,7 +16,7 @@ export async function rememberUsefulFacts(args: { client: SupabaseClient<Databas
     ];
     const result = await runEngine({ apiKey: args.apiKey, chain: args.chain, messages, temperature: 0, search: false, maxTokens: 350, effort: "low", allowGeminiFallback: true, signal: args.signal, emit: () => {} });
     if (!result.ok) return;
-    const raw = result.text.replace(/^\\x60{3}(?:json)?\\s*|\\s*\\x60{3}$/g, "").trim();
+    const raw = result.text.replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/g, "").trim();
     const parsed = JSON.parse(raw) as { memories?: unknown };
     const candidates = Array.isArray(parsed.memories) ? parsed.memories.filter(safeMemory).map((item) => item.trim()) : [];
     if (!candidates.length) return;
