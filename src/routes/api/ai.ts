@@ -504,7 +504,7 @@ export const Route = createFileRoute("/api/ai")({
                   emit: (event) => {
                     if (creatingReact && event.type === "delta") { reactBufferedText += event.text; return; }
                     if (creatingMusic && event.type === "delta") { musicBufferedText += event.text; return; }
-                    if ((creatingReact || creatingMusic) && event.type === "reasoning") return;
+                    if (event.type === "reasoning") return;
                     if (event.type === "sources") {
                       for (const source of event.sources) if (!sources.some((s) => s.url === source.url)) sources.push(source);
                       emit({ type: "sources", sources });
