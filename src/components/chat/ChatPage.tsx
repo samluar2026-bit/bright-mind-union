@@ -12,6 +12,7 @@ import { useCurrentPlan } from "@/lib/queries";
 import { usePrefs, LANGUAGES } from "@/lib/prefs";
 import { streamAi, statusLabel, AiError, type AiStatus, type Source, type Step } from "@/lib/ai-client";
 import { ReasoningPanel } from "@/components/chat/ReasoningPanel";
+import { extractMessageForm, MessageFormCard } from "@/components/chat/MessageForm";
 import { VoiceButton } from "@/components/chat/VoiceButton";
 import { CallOverlay } from "@/components/chat/CallOverlay";
 import { chooseSpanishVoice } from "@/lib/browser-voice";
@@ -485,6 +486,7 @@ export function ChatPage() {
                   canEdit={m.role === "user" && !busy}
                   onRegenerate={regenerate}
                   onEdit={(t) => editAndResend(i, t)}
+                  onMessageFormSubmit={(prompt) => void send(prompt, [], msgs.slice(0, i + 1))}
                 />
               ))}
             </div>
@@ -634,7 +636,7 @@ function AttImage({ att, className }: { att: ImageAtt; className?: string }) {
   return <img src={src} alt={att.name} className={className} loading="lazy" />;
 }
 
-function MessageRow({ msg, avatarUrl, canRegenerate, canEdit, onRegenerate, onEdit }: { msg: ChatMsg; avatarUrl?: string; canRegenerate: boolean; canEdit: boolean; onRegenerate: () => void; onEdit: (t: string) => void }) {
+function MessageRow({ msg, avatarUrl, canRegenerate, canEdit, onRegenerate, onEdit, onMessageFormSubmit }: { msg: ChatMsg; avatarUrl?: string; canRegenerate: boolean; canEdit: boolean; onRegenerate: () => void; onEdit: (t: string) => void; onMessageFormSubmit: (prompt: string) => void }) {
   const [copied, setCopied] = useState(false);
   const [shareUrl, setShareUrl] = useState("");
   const [shareToken, setShareToken] = useState("");
@@ -646,6 +648,7 @@ function MessageRow({ msg, avatarUrl, canRegenerate, canEdit, onRegenerate, onEd
   const [animateMark] = useState(() => msg.role === "assistant" && !!msg.pending && Math.random() < 0.4);
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
 
+  const messageForm = extractMessageForm(msg.content);
   const showThanksShare = msg.role === "assistant" && !msg.pending && !msg.error && isGratitudeReply(msg.content);
   const shareBrightWithFriends = () => {
     const shareMessage = `¡Hola! 👋 Te comparto Bright, la IA de POWERFUL AI. Puedes conversar, aprender y crear cosas con ella. Pensé que te podría gustar. ¡Pruébala! 🤖❤️\n\n${window.location.origin}`;
@@ -831,7 +834,8 @@ function MessageRow({ msg, avatarUrl, canRegenerate, canEdit, onRegenerate, onEd
           </p>
         ) : (
           <div className="text-[17px] leading-relaxed">
-            <Markdown sources={msg.sources}>{cleanCitations(msg.content)}</Markdown>
+            <Markdown sources={msg.sources}>{cleanCitations(messageForm.content)}</Markdown>
+            {messageForm.form && !msg.pending && <MessageFormCard spec={messageForm.form} onSubmit={onMessageFormSubmit} />}
             {msg.music && <MusicCard spec={msg.music} />}
             {msg.pending && msg.status && msg.status !== "generating" && (
               <p className="mt-1 flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" /> {statusLabel(msg.status, { detail: msg.statusDetail })}</p>
