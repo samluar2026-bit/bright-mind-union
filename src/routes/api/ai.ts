@@ -440,7 +440,7 @@ export const Route = createFileRoute("/api/ai")({
                     systemText += "\n\nTAREA DE EDICIÓN DE IMAGEN: el usuario adjuntó una imagen y pidió modificarla. Una herramienta de edición real recibirá esa imagen después de tu respuesta. No digas que no puedes editar imágenes ni rechaces la tarea por ser una fotografía realista. Primero responde en español con una frase breve y natural que confirme qué cambio solicitado vas a aplicar. No generes SVG, no inventes una imagen alternativa y no afirmes que la edición ya terminó. La herramienta conservará el sujeto y los detalles originales tanto como sea posible y aplicará únicamente los cambios pedidos.";
                   } else if (creating) {
                     creatingImage = true;
-                    systemText += '\nHerramienta visual disponible: crea una ilustración SVG original y detallada de la petición. No es una foto realista. Inserta la imagen en un bloque de código con lenguaje bright-image, con un SVG completo xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" y cierre </svg>. El chat lo dibujará como PNG. Usa solo formas, paths, texto y degradados SVG estáticos. Sin scripts, style, foreignObject, imágenes externas ni enlaces. Máximo 18000 caracteres de SVG. No muestres código en otros bloques. Después de la imagen da una respuesta breve natural en español. Sigue tus reglas de seguridad; si no puedes crearla, explica por qué sin generar el bloque.';
+                    systemText += '\nHerramienta visual disponible: se solicitará primero una imagen original al generador de imágenes real del servidor. No generes SVG, HTML, código, diagramas ni bloques bright-image en esta respuesta inicial. Responde únicamente con una frase breve y natural en español que presente la imagen solicitada, sin afirmar que ya se generó. Si la generación real no está disponible, el servidor realizará por separado una ilustración SVG de respaldo.';
                   } else {
                     try {
                       const found = await searchImages(decision.query, decision.count, request.signal);
@@ -623,7 +623,7 @@ export const Route = createFileRoute("/api/ai")({
               }
               if (creatingImage) {
                 let deliveredRealImage = false;
-                if (result.ok && usage.images_month < plan.monthly_images && process.env["LOVABLE_API_KEY"]) {
+                if (usage.images_month < plan.monthly_images && process.env["LOVABLE_API_KEY"]) {
                   try {
                     const { generateImage, imageSettings } = await import("@/lib/server/image-gateway.server");
                     const imagePrompt = `Create one high-quality photorealistic image based on this request. Natural realistic lighting, authentic textures, coherent composition, detailed subject, no captions or watermarks. User request: ${question.slice(0, 3500)}`;
@@ -655,12 +655,36 @@ export const Route = createFileRoute("/api/ai")({
                     console.error("image generation fallback", imageError instanceof Error ? imageError.message : "unknown");
                   }
                 }
+                let deliveredIllustration = false;
                 if (!deliveredRealImage) {
-                  const fallback = imageBufferedText || result.text;
-                  if (fallback) emit({ type: "delta", text: fallback });
+                  try {
+                    const fallback = await runEngine({
+                      apiKey,
+                      chain,
+                      messages: [
+                        { role: "system", content: 'Crea una ilustración SVG original y detallada para la petición. Devuelve exclusivamente un bloque bright-image que contenga un SVG completo con xmlns="http://www.w3.org/2000/svg", viewBox="0 0 1024 1024" y cierre </svg>. Usa formas, paths y degradados estáticos. No uses scripts, style, foreignObject, imágenes externas ni enlaces. Máximo 18000 caracteres. No incluyas explicaciones ni texto fuera del bloque.' },
+                        { role: "user", content: question.slice(0, 3500) },
+                      ],
+                      temperature: 0.5,
+                      search: false,
+                      maxTokens: 6000,
+                      effort: "low",
+                      signal: request.signal,
+                      emit: () => {},
+                    });
+                    const fallbackText = fallback.ok ? fallback.text : "";
+                    const svgBlock = fallbackText.match(/```bright-image\s*([\s\S]*?<svg[\s\S]*?<\/svg>[\s\S]*?)```/i);
+                    if (svgBlock) {
+                      emit({ type: "delta", text: "```bright-image\n" + svgBlock[1].trim() + "\n```\n\n" });
+                      deliveredIllustration = true;
+                    }
+                  } catch (fallbackError) {
+                    if (request.signal.aborted) return;
+                    console.error("image illustration fallback", fallbackError instanceof Error ? fallbackError.message : "unknown");
+                  }
                 }
-                const created = deliveredRealImage || (result.ok && /```bright-image\s+<svg[\s\S]*<\/svg>\s*```/.test(imageBufferedText || result.text));
-                emit({ type: "step", id: "visual-tool", kind: "image_create", label: created ? (deliveredRealImage ? "Imagen realista lista" : "Ilustración lista para dibujar") : "No se creó la imagen", state: created ? "ok" : "fail" });
+                const created = deliveredRealImage || deliveredIllustration;
+                emit({ type: "step", id: "visual-tool", kind: "image_create", label: deliveredRealImage ? "Bright Imagen" : deliveredIllustration ? "Bright Ilustración" : "No se pudo crear la imagen", state: created ? "ok" : "fail" });
               }
               if (creatingReact) {
                 let sourceText = result.text || reactBufferedText;
