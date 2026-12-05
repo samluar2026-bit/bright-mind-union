@@ -253,9 +253,18 @@ export const Route = createFileRoute("/api/ai")({
           async start(controller) {
             const enc = new TextEncoder();
             const activeServerSteps = new Map<string, { kind: string; label: string }>();
+            let deferredDone: Record<string, unknown> | null = null;
+            let releasingDone = false;
+            let streamErrored = false;
             const emit = (e: unknown) => {
               if (e && typeof e === "object") {
                 const event = e as Record<string, unknown>;
+                if (event["type"] === "done" && !releasingDone) {
+                  // The model can finish its text before image generation/editing finishes.
+                  // Hold its terminal event until all server-side post-processing is complete.
+                  deferredDone = event;
+                  return;
+                }
                 if (event["type"] === "step" && typeof event["id"] === "string") {
                   const id = event["id"];
                   if (event["state"] === "run") {
@@ -863,6 +872,7 @@ export const Route = createFileRoute("/api/ai")({
                 await recordUsage({ user_id: userId, kind, provider: "groq", model: chain[0], tool_slug: tool?.slug ?? null, status: "error", error: result.error.slice(0, 500) });
               }
             } catch (e) {
+              streamErrored = true;
               console.error("ai route error", e);
               emit({ type: "error", code: "server", message: "Error interno del servidor. Inténtalo de nuevo." });
               await recordUsage({ user_id: userId, kind: body.mode, provider: "groq", status: "error", error: e instanceof Error ? e.message.slice(0, 500) : "server" });
@@ -878,6 +888,12 @@ export const Route = createFileRoute("/api/ai")({
                 });
               }
               activeServerSteps.clear();
+              if (deferredDone && !streamErrored && !request.signal.aborted) {
+                releasingDone = true;
+                emit(deferredDone);
+                releasingDone = false;
+                deferredDone = null;
+              }
               try {
                 controller.close();
               } catch {
