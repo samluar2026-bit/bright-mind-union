@@ -670,7 +670,7 @@ export const Route = createFileRoute("/api/ai")({
                     const imagePrompt = `Create one high-quality photorealistic image based on this request. Natural realistic lighting, authentic textures, coherent composition, detailed subject, no captions or watermarks. User request: ${question.slice(0, 3500)}`;
                     const upstream = await withOperationTimeout(request.signal, 90_000, (signal) => generateImage(imagePrompt, false, signal));
                     if (upstream.ok) {
-                      const payload = await upstream.json() as { data?: { b64_json?: string; url?: string }[] };
+                      const payload = await withOperationTimeout(request.signal, 20_000, (signal) => upstream.json() as Promise<{ data?: { b64_json?: string; url?: string }[] }>);
                       const encoded = payload.data?.[0]?.b64_json;
                       if (encoded) {
                         const imageDataUrl = `data:image/png;base64,${encoded}`;
@@ -678,10 +678,11 @@ export const Route = createFileRoute("/api/ai")({
                         deliveredRealImage = true;
                         await recordUsage({ user_id: userId, kind: "image", provider: "lovable-ai", model: imageSettings.model, status: "ok" });
                       } else if (payload.data?.[0]?.url) {
-                        const remote = await fetch(payload.data[0].url, { signal: request.signal });
+                        const remote = await withOperationTimeout(request.signal, 20_000, (signal) => fetch(payload.data![0]!.url!, { signal }));
                         if (remote.ok) {
                           const mime = remote.headers.get("Content-Type")?.startsWith("image/") ? remote.headers.get("Content-Type")! : "image/png";
-                          const encodedUrl = `data:${mime};base64,${Buffer.from(await remote.arrayBuffer()).toString("base64")}`;
+                          const remoteBytes = await withOperationTimeout(request.signal, 20_000, (signal) => remote.arrayBuffer());
+                          const encodedUrl = `data:${mime};base64,${Buffer.from(remoteBytes).toString("base64")}`;
                           deliveryImageBlock = "```bright-image\n" + encodedUrl + "\n```";
                           deliveredRealImage = true;
                           await recordUsage({ user_id: userId, kind: "image", provider: "lovable-ai", model: imageSettings.model, status: "ok" });
@@ -751,6 +752,7 @@ export const Route = createFileRoute("/api/ai")({
                       emit: () => {},
                     }));
                     captionText = caption.ok ? caption.text.trim().replace(/^["“]|["”]$/g, "") : "";
+                    if (!captionText) captionText = (imageBufferedText || result.text || "").trim();
                     extraUsage = {
                       in: extraUsage.in + (caption.usage?.in ?? 0),
                       out: extraUsage.out + (caption.usage?.out ?? 0),
