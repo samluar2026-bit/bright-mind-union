@@ -76,7 +76,7 @@ export async function streamAi(req: AiRequest, h: AiHandlers, signal: AbortSigna
     const memoryUserId = data.session.user.id;
     let memoryEnabledForRequest = false;
     let memoryPayload: { enabled: boolean; memories: string[] } | undefined;
-    if (req.mode === "chat" && !req.call) {
+    if (req.mode === "chat" && !req.call && !(data.session.user as { is_anonymous?: boolean }).is_anonymous) {
       try {
         const snapshot = await getSmartMemorySnapshot(memoryUserId);
         memoryEnabledForRequest = snapshot.enabled;
