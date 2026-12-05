@@ -22,6 +22,7 @@ import { MusicCard } from "@/components/chat/MusicCard";
 import { parseMusicBlock, parseStoredMusic, visibleMusicText, type MusicSpec } from "@/lib/browser-music";
 import { Logo, LogoMark } from "@/components/brand/Logo";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { useSmartMemory } from "@/hooks/use-smart-memory";
 
 const BRAND_MODEL = "Bright 1.0";
 import { Button } from "@/components/ui/button";
@@ -931,40 +932,19 @@ function IconBtn({ label, onClick, children }: { label: string; onClick: () => v
 
 function ChatSettings({ prefs, setPrefs }: { prefs: ReturnType<typeof usePrefs>[0]; setPrefs: ReturnType<typeof usePrefs>[1] }) {
   const [memoryOpen, setMemoryOpen] = useState(false);
-  const [memoryEnabled, setMemoryEnabled] = useState(false);
-  const [memories, setMemories] = useState<{ id: string; content: string; created_at: string }[]>([]);
-  const [memoryLoading, setMemoryLoading] = useState(false);
-  const [memorySaving, setMemorySaving] = useState(false);
-  const [memoryError, setMemoryError] = useState("");
+  const { user } = useAuth();
+  const {
+    enabled: memoryEnabled,
+    memories,
+    loading: memoryLoading,
+    saving: memorySaving,
+    error: memoryError,
+    setEnabled: updateMemoryEnabled,
+    deleteMemory,
+    deleteAll,
+  } = useSmartMemory(user?.id);
 
-  const memoryRequest = async (method: "GET" | "PATCH" | "DELETE", body?: unknown) => {
-    const { data } = await supabase.auth.getSession();
-    const token = data.session?.access_token;
-    if (!token) throw new Error("Inicia sesión para administrar tu memoria.");
-    const response = await fetch("/api/memory", {
-      method,
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.message ?? "No se pudo actualizar la memoria.");
-    return payload as { enabled: boolean; memories: { id: string; content: string; created_at: string }[] };
-  };
-
-  useEffect(() => {
-    let active = true;
-    setMemoryLoading(true);
-    setMemoryError("");
-    memoryRequest("GET")
-      .then((data) => {
-        if (active) {
-          setMemoryEnabled(data.enabled);
-          setMemories(data.memories);
-        }
-      })
-      .catch((error) => active && setMemoryError(error instanceof Error ? error.message : "No se pudo cargar la memoria."))
-      .finally(() => active && setMemoryLoading(false));
-    return () => { active = false; };
+  return () => { active = false; };
   }, []);
 
   const updateMemory = async (method: "PATCH" | "DELETE", body: unknown) => {
@@ -1034,7 +1014,7 @@ function ChatSettings({ prefs, setPrefs }: { prefs: ReturnType<typeof usePrefs>[
             <p className="text-[11px] text-muted-foreground">{memoryLoading ? "Comprobando memoria…" : memoryEnabled ? "Bright puede usar tus recuerdos." : "Permite que Bright recuerde detalles útiles."}</p>
           </div>
           {memoryLoading ? <Loader2 className="h-5 w-5 animate-spin text-primary" /> : (
-            <Switch id="chat-memory" checked={memoryEnabled} disabled={memorySaving} onCheckedChange={(value) => void updateMemory("PATCH", { enabled: value })} />
+            <Switch id="chat-memory" checked={memoryEnabled} disabled={memorySaving} onCheckedChange={(value) => void updateMemoryEnabled(value)} />
           )}
         </div>
         <Button variant="ghost" size="sm" className="w-full justify-start" onClick={() => setMemoryOpen(true)}>Administrar recuerdos ({memories.length})</Button>
@@ -1055,7 +1035,7 @@ function ChatSettings({ prefs, setPrefs }: { prefs: ReturnType<typeof usePrefs>[
               <div className="flex items-center justify-between gap-2">
                 <div><p className="text-sm font-semibold">Tus recuerdos</p><p className="text-xs text-muted-foreground">Puedes eliminar cualquier recuerdo.</p></div>
                 <Button size="sm" variant="outline" disabled={memorySaving || memoryLoading || memories.length === 0} onClick={() => {
-                  if (window.confirm("¿Borrar todos tus recuerdos? Esta acción no se puede deshacer.")) void updateMemory("DELETE", { all: true });
+                  if (window.confirm("¿Borrar todos tus recuerdos? Esta acción no se puede deshacer.")) void deleteAll();
                 }}><Trash2 className="mr-1.5 h-4 w-4" /> Borrar todos</Button>
               </div>
               {memoryLoading ? <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Cargando recuerdos…</div> : memories.length ? (
@@ -1063,13 +1043,13 @@ function ChatSettings({ prefs, setPrefs }: { prefs: ReturnType<typeof usePrefs>[
                   {memories.map((memory) => <li key={memory.id} className="flex items-start gap-2 py-3">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                     <p className="min-w-0 flex-1 text-sm">{memory.content}</p>
-                    <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" disabled={memorySaving} onClick={() => void updateMemory("DELETE", { id: memory.id })} aria-label="Borrar recuerdo"><Trash2 className="h-4 w-4" /></Button>
+                    <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" disabled={memorySaving} onClick={() => void deleteMemory(memory.id)} aria-label="Borrar recuerdo"><Trash2 className="h-4 w-4" /></Button>
                   </li>)}
                 </ul>
               ) : <p className="rounded-lg border py-6 text-center text-sm text-muted-foreground">Todavía no hay recuerdos guardados.</p>}
             </div>
             {memoryError && <p role="alert" className="text-sm text-destructive">{memoryError}</p>}
-            <p className="text-xs text-muted-foreground">Solo se guardan preferencias y detalles útiles no sensibles. Al desactivar la memoria, los recuerdos existentes se conservan, pero no se usan.</p>
+            <p className="text-xs text-muted-foreground">Solo se guardan preferencias y detalles útiles no sensibles en este navegador. Al desactivar la memoria, los recuerdos existentes se conservan, pero no se usan.</p>
           </DialogContent>
         </Dialog>
       </PopoverContent>
