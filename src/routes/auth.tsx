@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { LovableMark } from "@lovable.dev/cloud-auth-js/react";
-import { Bot, Loader2, MailCheck } from "lucide-react";
+import { Bot, Loader2, MailCheck, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
@@ -44,6 +44,7 @@ function AuthPage() {
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [guestBusy, setGuestBusy] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
   const [isLinux, setIsLinux] = useState(false);
 
@@ -58,7 +59,7 @@ function AuthPage() {
   const target = search.redirect ?? "/dashboard";
 
   useEffect(() => {
-    if (!loading && user) navigate({ to: target, replace: true });
+    if (!loading && user) navigate({ to: user.is_anonymous ? "/chat" : target, replace: true });
   }, [user, loading, navigate, target]);
 
   const submit = async (e: React.FormEvent) => {
@@ -87,6 +88,25 @@ function AuthPage() {
       toast.error(msg.includes("Invalid login") ? "Correo o contraseña incorrectos." : msg.includes("already registered") ? "Ese correo ya tiene cuenta. Inicia sesión." : msg);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const enterAsGuest = async () => {
+    setGuestBusy(true);
+    try {
+      const { error } = await supabase.auth.signInAnonymously();
+      if (error) {
+        if (/anonymous.*(disabled|not enabled)|anonymous_provider_disabled/i.test(error.message)) {
+          throw new Error("El acceso anónimo todavía no está activado en Supabase. Activa Anonymous Sign-Ins en Authentication → Sign In / Providers.");
+        }
+        throw error;
+      }
+      await navigate({ to: "/chat", replace: true });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "No se pudo iniciar como invitado.";
+      toast.error(message);
+    } finally {
+      setGuestBusy(false);
     }
   };
 
@@ -154,6 +174,15 @@ function AuthPage() {
                 {mode === "signup" ? "Crear cuenta" : mode === "forgot" ? "Enviar enlace" : "Iniciar sesión"}
               </Button>
             </form>
+            {mode === "signin" && (
+              <div className="mt-4 border-t border-border pt-4">
+                <Button type="button" variant="outline" className="h-11 w-full gap-2" onClick={enterAsGuest} disabled={guestBusy || busy}>
+                  {guestBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserRound className="h-4 w-4" />}
+                  Entrar como invitado
+                </Button>
+                <p className="mt-2 text-center text-xs text-muted-foreground">Prueba el chat sin crear una cuenta. Tus conversaciones de invitado quedan separadas de otras cuentas.</p>
+              </div>
+            )}
             {isLinux && mode === "signin" && (
               <div className="mt-4 border-t border-border pt-4">
                 <Button asChild type="button" variant="outline" className="h-11 w-full gap-2">
