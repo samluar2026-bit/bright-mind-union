@@ -26,7 +26,7 @@ const Body = z.object({
       slug: z.string().max(80),
       values: z.record(z.string().max(2_500_000)).default({}),
       documentText: z.string().max(2_500_000).optional(),
-      images: z.array(z.string().max(7_000_000)).max(3).optional(),
+      images: z.array(z.string().max(7_000_000)).max(10).optional(),
     })
     .optional(),
 });
