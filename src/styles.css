@@ -206,12 +206,12 @@
 }
 
 @keyframes bright-typed-in {
-  0% { opacity: 0; filter: blur(1px); }
-  100% { opacity: 1; filter: blur(0); }
+  0% { opacity: .72; transform: translateY(1px); }
+  100% { opacity: 1; transform: translateY(0); }
 }
-.bright-typed-char { display: inline; animation: bright-typed-in 150ms ease-out both; }
+.bright-typed-text { animation: bright-typed-in 90ms ease-out both; }
 @media (prefers-reduced-motion: reduce) {
-  .bright-typed-char { animation: none; }
+  .bright-typed-text { animation: none; }
 }
 @keyframes bright-mark-arrive {
   0% { transform: translateY(0) scale(1) rotate(0); filter: drop-shadow(0 0 0 transparent); }
