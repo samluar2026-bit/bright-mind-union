@@ -771,6 +771,7 @@ export const Route = createFileRoute("/api/ai")({
                     if (request.signal.aborted) return;
                     console.error("image caption error", captionError instanceof Error ? captionError.message : "unknown");
                   }
+                  if (!captionText) captionText = (imageBufferedText || result.text || "").trim();
                   if (request.signal.aborted) return;
                   if (captionText) emit({ type: "delta", text: captionText + "\n\n" });
                   if (deliveryImageBlock) emit({ type: "delta", text: deliveryImageBlock + "\n\n" });
