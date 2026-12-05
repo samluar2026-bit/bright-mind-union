@@ -384,6 +384,8 @@ export const Route = createFileRoute("/api/ai")({
               if (creatingReact) systemText += "\n" + REACT_WEB_INSTRUCTIONS;
               let videoAnalysisSelected = false;
               let creatingMusic = false;
+              let creatingMessageForm = false;
+              let messageFormBufferedText = "";
               let musicAfterUpdates: string[] = [];
               if (body.mode === "chat" && !body.call && !body.resumePartial && isVideoRequest) {
                 const choice = await decideMedia({
@@ -412,7 +414,11 @@ export const Route = createFileRoute("/api/ai")({
                 const choice = await decideMedia({ apiKey, chain, question: lastUser?.content ?? question, conversationContext: body.messages.slice(-10, -1).map((m) => `${m.role}: ${m.content.slice(0, 1200)}`).join("\n"), webSearch: body.webSearch, hasAttachedImage: images.length > 0, hasExistingReact, signal: request.signal, emit });
                 mediaUsage = choice.usage ?? mediaUsage;
                 const decision = choice.decision;
-                if (decision.action === "create_music") {
+                if (decision.action === "create_message_form") {
+                  creatingMessageForm = true;
+                  emit({ type: "step", id: "message-form-creator", kind: "message_form", label: "Creador de formularios de mensajes", state: "run" });
+                  systemText += "\n\nFORMULARIO INTERACTIVO DE MENSAJES: responde primero al usuario con una frase o explicación breve y útil. Al final de tu respuesta añade exactamente un bloque de código etiquetado bright-message-form que contenga SOLO JSON válido con estas claves: title, description, recipientLabel, recipientPlaceholder, purposeLabel, purposePlaceholder, detailsLabel, detailsPlaceholder, toneOptions, defaultTone, submitLabel. Los primeros ocho valores son cadenas breves en el idioma del usuario; toneOptions es una lista de 3 a 5 tonos cortos y defaultTone debe coincidir exactamente con uno de ellos. El formulario debe adaptarse a la petición y al contexto; no inventes destinatarios ni detalles personales. Usa etiquetas y ejemplos apropiados al caso. No escribas el formulario como Markdown ni como una lista: usa el bloque estructurado exacto. La respuesta normal debe aparecer antes del bloque. No menciones nombres internos de herramientas ni el razonamiento privado.";
+                } else if (decision.action === "create_music") {
                   creatingMusic = true;
                   const plannedSequence = decision.sequence ?? [];
                   const validSequence =
@@ -556,6 +562,7 @@ export const Route = createFileRoute("/api/ai")({
                   partial: body.resumePartial,
                   signal: request.signal,
                   emit: (event) => {
+                    if (creatingMessageForm && event.type === "delta") { messageFormBufferedText += event.text; return; }
                     if (creatingReact && event.type === "delta") { reactBufferedText += event.text; return; }
                     if (creatingMusic && event.type === "delta") { musicBufferedText += event.text; return; }
                     if (creatingImage && event.type === "delta") { imageBufferedText += event.text; return; }
@@ -573,6 +580,43 @@ export const Route = createFileRoute("/api/ai")({
                 emit({ type: "status", state: "generating" });
               }
               if (!result) return;
+              if (creatingMessageForm) {
+                const formText = result.text || messageFormBufferedText;
+                const formBlock = formText.match(/```bright-message-form\\s*([\\s\\S]*?)```/i);
+                let validForm = false;
+                if (result.ok && formBlock?.[1]) {
+                  try {
+                    const value = JSON.parse(formBlock[1]);
+                    const schema = z.object({
+                      title: z.string().min(1).max(100),
+                      description: z.string().max(220),
+                      recipientLabel: z.string().min(1).max(80),
+                      recipientPlaceholder: z.string().max(120),
+                      purposeLabel: z.string().min(1).max(80),
+                      purposePlaceholder: z.string().max(160),
+                      detailsLabel: z.string().min(1).max(80),
+                      detailsPlaceholder: z.string().max(180),
+                      toneOptions: z.array(z.string().min(1).max(32)).min(3).max(5),
+                      defaultTone: z.string().min(1).max(32),
+                      submitLabel: z.string().min(1).max(50),
+                    }).strict();
+                    const parsed = schema.safeParse(value);
+                    validForm = Boolean(parsed.success && parsed.data.toneOptions.includes(parsed.data.defaultTone));
+                  } catch {
+                    validForm = false;
+                  }
+                }
+                if (validForm && formText) {
+                  emit({ type: "delta", text: formText });
+                  emit({ type: "step", id: "message-form-creator", kind: "message_form", label: "Formulario de mensajes preparado", state: "ok" });
+                  result = { ...result, text: formText };
+                } else {
+                  const safeText = formText.replace(/```bright-message-form[\\s\\S]*?```/gi, "").trim();
+                  if (safeText) emit({ type: "delta", text: safeText });
+                  emit({ type: "step", id: "message-form-creator", kind: "message_form", label: "No se pudo preparar el formulario", state: "fail", reason: "La estructura del formulario no pasó la validación." });
+                  result = { ...result, text: safeText };
+                }
+              }
               if (creatingMusic) {
                 const { parseMusicBlock } = await import("@/lib/browser-music");
                 const originalText = result.text || musicBufferedText;
