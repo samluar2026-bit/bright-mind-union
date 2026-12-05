@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
-  ArrowUp, Check, Copy, FileText, Globe, Heart, Loader2, MessageSquarePlus, MoreHorizontal, PanelLeft, Paperclip, Pencil, Pin, PinOff, Share2, Video, Volume2, Pause, Play, UserRound,
+  ArrowUp, Brain, Check, Copy, FileText, Globe, Heart, Loader2, MessageSquarePlus, MoreHorizontal, PanelLeft, Paperclip, Pencil, Pin, PinOff, Share2, Video, Volume2, Pause, Play, UserRound,
   RefreshCw, Search, SlidersHorizontal, Sparkles, Square, Trash2, X, ExternalLink, AlertTriangle, Phone,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -914,6 +914,58 @@ function IconBtn({ label, onClick, children }: { label: string; onClick: () => v
 }
 
 function ChatSettings({ prefs, setPrefs }: { prefs: ReturnType<typeof usePrefs>[0]; setPrefs: ReturnType<typeof usePrefs>[1] }) {
+  const [memoryOpen, setMemoryOpen] = useState(false);
+  const [memoryEnabled, setMemoryEnabled] = useState(false);
+  const [memories, setMemories] = useState<{ id: string; content: string; created_at: string }[]>([]);
+  const [memoryLoading, setMemoryLoading] = useState(false);
+  const [memorySaving, setMemorySaving] = useState(false);
+  const [memoryError, setMemoryError] = useState("");
+
+  const memoryRequest = async (method: "GET" | "PATCH" | "DELETE", body?: unknown) => {
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) throw new Error("Inicia sesión para administrar tu memoria.");
+    const response = await fetch("/api/memory", {
+      method,
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.message ?? "No se pudo actualizar la memoria.");
+    return payload as { enabled: boolean; memories: { id: string; content: string; created_at: string }[] };
+  };
+
+  useEffect(() => {
+    if (!memoryOpen) return;
+    let active = true;
+    setMemoryLoading(true);
+    setMemoryError("");
+    memoryRequest("GET")
+      .then((data) => {
+        if (active) {
+          setMemoryEnabled(data.enabled);
+          setMemories(data.memories);
+        }
+      })
+      .catch((error) => active && setMemoryError(error instanceof Error ? error.message : "No se pudo cargar la memoria."))
+      .finally(() => active && setMemoryLoading(false));
+    return () => { active = false; };
+  }, [memoryOpen]);
+
+  const updateMemory = async (method: "PATCH" | "DELETE", body: unknown) => {
+    setMemorySaving(true);
+    setMemoryError("");
+    try {
+      const data = await memoryRequest(method, body);
+      setMemoryEnabled(data.enabled);
+      setMemories(data.memories);
+    } catch (error) {
+      setMemoryError(error instanceof Error ? error.message : "No se pudo actualizar la memoria.");
+    } finally {
+      setMemorySaving(false);
+    }
+  };
+
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -961,6 +1013,47 @@ function ChatSettings({ prefs, setPrefs }: { prefs: ReturnType<typeof usePrefs>[
           />
           <p className="mt-1 text-[10px] text-muted-foreground">Se guardan en este navegador y se aplican a tus próximos mensajes.</p>
         </div>
+        <div className="border-t pt-3">
+          <Button variant="outline" className="w-full justify-start gap-2" onClick={() => setMemoryOpen(true)}>
+            <Brain className="h-4 w-4 text-primary" /> Memoria inteligente
+          </Button>
+          <p className="mt-1 text-[11px] text-muted-foreground">Activa la memoria y administra los recuerdos de Bright.</p>
+        </div>
+        <Dialog open={memoryOpen} onOpenChange={setMemoryOpen}>
+          <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2"><Brain className="h-5 w-5 text-primary" /> Memoria inteligente</DialogTitle>
+            </DialogHeader>
+            <div className="flex items-center justify-between gap-3 rounded-xl border p-3">
+              <div className="min-w-0">
+                <p className="text-sm font-medium">Activar memoria inteligente</p>
+                <p className="text-xs text-muted-foreground">{memoryEnabled ? "La memoria está activada" : "Desactivada"}</p>
+              </div>
+              {memoryLoading ? <Loader2 className="h-5 w-5 animate-spin text-primary" /> : (
+                <Switch checked={memoryEnabled} disabled={memorySaving} onCheckedChange={(value) => void updateMemory("PATCH", { enabled: value })} />
+              )}
+            </div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div><p className="text-sm font-semibold">Tus recuerdos</p><p className="text-xs text-muted-foreground">Puedes eliminar cualquier recuerdo.</p></div>
+                <Button size="sm" variant="outline" disabled={memorySaving || memoryLoading || memories.length === 0} onClick={() => {
+                  if (window.confirm("¿Borrar todos tus recuerdos? Esta acción no se puede deshacer.")) void updateMemory("DELETE", { all: true });
+                }}><Trash2 className="mr-1.5 h-4 w-4" /> Borrar todos</Button>
+              </div>
+              {memoryLoading ? <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Cargando recuerdos…</div> : memories.length ? (
+                <ul className="divide-y divide-border rounded-lg border px-3">
+                  {memories.map((memory) => <li key={memory.id} className="flex items-start gap-2 py-3">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                    <p className="min-w-0 flex-1 text-sm">{memory.content}</p>
+                    <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" disabled={memorySaving} onClick={() => void updateMemory("DELETE", { id: memory.id })} aria-label="Borrar recuerdo"><Trash2 className="h-4 w-4" /></Button>
+                  </li>)}
+                </ul>
+              ) : <p className="rounded-lg border py-6 text-center text-sm text-muted-foreground">Todavía no hay recuerdos guardados.</p>}
+            </div>
+            {memoryError && <p role="alert" className="text-sm text-destructive">{memoryError}</p>}
+            <p className="text-xs text-muted-foreground">Solo se guardan preferencias y detalles útiles no sensibles. Al desactivar la memoria, los recuerdos existentes se conservan, pero no se usan.</p>
+          </DialogContent>
+        </Dialog>
       </PopoverContent>
     </Popover>
   );
