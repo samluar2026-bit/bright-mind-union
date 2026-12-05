@@ -71,12 +71,13 @@ export async function streamAi(req: AiRequest, h: AiHandlers, signal: AbortSigna
 
   while (!signal.aborted) {
     const { data } = await supabase.auth.getSession();
-    const token = data.session?.access_token;
-    if (!token) throw new AiError("unauthorized", "Inicia sesión para usar la IA.");
-    const memoryUserId = data.session.user.id;
+    const session = data.session;
+    const token = session?.access_token;
+    if (!session || !token) throw new AiError("unauthorized", "Inicia sesión para usar la IA.");
+    const memoryUserId = session.user.id;
     let memoryEnabledForRequest = false;
     let memoryPayload: { enabled: boolean; memories: string[] } | undefined;
-    if (req.mode === "chat" && !req.call && !(data.session.user as { is_anonymous?: boolean }).is_anonymous) {
+    if (req.mode === "chat" && !req.call && !(session.user as { is_anonymous?: boolean }).is_anonymous) {
       try {
         const snapshot = await getSmartMemorySnapshot(memoryUserId);
         memoryEnabledForRequest = snapshot.enabled;
