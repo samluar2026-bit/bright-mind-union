@@ -351,8 +351,8 @@ export function ChatPage() {
             toast.error("Adjunta un vídeo por mensaje y no lo combines con imágenes.");
             return cur;
           }
-          if (att.kind === "image" && (cur.some((a) => a.kind === "video") || cur.filter((a) => a.kind === "image").length >= 3)) {
-            toast.error("Máximo 3 imágenes por mensaje; no se pueden combinar con un vídeo.");
+          if (att.kind === "image" && (cur.some((a) => a.kind === "video") || cur.filter((a) => a.kind === "image").length >= 10)) {
+            toast.error("Máximo 10 imágenes de referencia por mensaje; no se pueden combinar con un vídeo.");
             return cur;
           }
           if (cur.length >= 6) {
