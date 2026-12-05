@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 
-export type Authed = { client: SupabaseClient<Database>; userId: string; email?: string | undefined };
+export type Authed = { client: SupabaseClient<Database>; userId: string; email?: string | undefined; isAnonymous: boolean };
 
 function shimFetch(key: string): typeof fetch {
   return (input, init) => {
@@ -27,7 +27,7 @@ export async function authenticate(request: Request): Promise<Authed | null> {
   });
   const { data, error } = await client.auth.getClaims(token);
   if (error || !data?.claims?.sub) return null;
-  return { client, userId: data.claims.sub, email: (data.claims as { email?: string }).email };
+  return { client, userId: data.claims.sub, email: (data.claims as { email?: string }).email, isAnonymous: (data.claims as { is_anonymous?: boolean }).is_anonymous === true };
 }
 
 export type PlanRow = Database["public"]["Tables"]["plans"]["Row"];
