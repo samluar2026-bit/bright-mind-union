@@ -415,13 +415,13 @@ export const Route = createFileRoute("/api/ai")({
                 mediaUsage = choice.usage ?? mediaUsage;
                 const decision = choice.decision;
                 if (decision.action === "ask_video_references") {
-                  systemText += "\\n\\nEl usuario adjuntó imágenes pero todavía no ha dicho si quiere incluirlas en el vídeo. Pregúntale de forma breve y natural si desea usar esas imágenes como referencias. No generes todavía el vídeo ni afirmes que comenzaste.";
+                  systemText += "\n\nEl usuario adjuntó imágenes pero todavía no ha dicho si quiere incluirlas en el vídeo. Pregúntale de forma breve y natural si desea usar esas imágenes como referencias. No generes todavía el vídeo ni afirmes que comenzaste.";
                 } else if (decision.action === "create_video") {
                   creatingVideo = true;
                   if (!decision.useReferences) images = [];
-                  chain = [requested ?? defaultModel, defaultModel, ...fallbacks];
+                  chain = decision.useReferences ? [...vision] : [requested ?? defaultModel, defaultModel, ...fallbacks];
                   emit({ type: "step", id: "video-creator", kind: "video", label: "Creando vídeo con Canvas", state: "run" });
-                  systemText += "\\n\\nCREADOR DE VÍDEO DE BRIGHT: entrega exclusivamente un bloque de código etiquetado bright-video. Dentro escribe SOLO el cuerpo JavaScript de una función que recibe (ctx, canvas, time), donde time son segundos desde el inicio. Dibuja una animación original y completa en canvas 1280x720, con composición cuidada, movimiento fluido, fondos, iluminación, profundidad y varios elementos coherentes con la petición. La animación durará 6 segundos y el navegador la grabará como archivo WebM. Usa únicamente operaciones de Canvas 2D (ctx, canvas, time, Math); no uses DOM, window, document, fetch, APIs externas, imports, eval, Function, temporizadores ni recursos externos. No escribas function wrapper, HTML, CSS, explicaciones ni texto fuera del bloque. El código debe redibujar el fotograma completo en cada llamada y usar time para animar. Si hay imágenes de referencia adjuntas, úsalas como guía visual; no inventes que se incorporaron como archivos si no recibiste ninguna. No afirmes que el vídeo ya está listo.";
+                  systemText += "\n\nCREADOR DE VÍDEO DE BRIGHT: entrega exclusivamente un bloque de código etiquetado bright-video. Dentro escribe SOLO el cuerpo JavaScript de una función que recibe (ctx, canvas, time), donde time son segundos desde el inicio. Dibuja una animación original y completa en canvas 1280x720, con composición cuidada, movimiento fluido, fondos, iluminación, profundidad y varios elementos coherentes con la petición. La animación durará 6 segundos y el navegador la grabará como archivo WebM. Usa únicamente operaciones de Canvas 2D (ctx, canvas, time, Math); no uses DOM, window, document, fetch, APIs externas, imports, eval, Function, temporizadores ni recursos externos. No escribas function wrapper, HTML, CSS, explicaciones ni texto fuera del bloque. El código debe redibujar el fotograma completo en cada llamada y usar time para animar. Si hay imágenes de referencia adjuntas, úsalas como guía visual; no inventes que se incorporaron como archivos si no recibiste ninguna. No afirmes que el vídeo ya está listo.";
                 } else if (decision.action === "create_message_form") {
                   creatingMessageForm = true;
                   if (decision.explanation) emit({ type: "reasoning", text: decision.explanation + "\n" });
@@ -591,11 +591,11 @@ export const Route = createFileRoute("/api/ai")({
               if (!result) return;
               if (creatingVideo) {
                 const source = result.text || videoBufferedText;
-                const match = result.ok ? source.match(/\\x60\\x60\\x60bright-video\\s*([\\s\\S]*?)\\x60\\x60\\x60/i) : null;
+                const match = result.ok ? source.match(/\x60\x60\x60bright-video\s*([\s\S]*?)\x60\x60\x60/i) : null;
                 const code = match?.[1]?.trim() ?? "";
-                const unsafe = /\\b(?:fetch|XMLHttpRequest|WebSocket|document|window|localStorage|sessionStorage|importScripts|eval|Function)\\b|<\\/script/i.test(code);
+                const unsafe = /\b(?:fetch|XMLHttpRequest|WebSocket|document|window|localStorage|sessionStorage|importScripts|eval|Function)\b|<\/script/i.test(code);
                 if (result.ok && code.length >= 80 && code.length <= 16000 && !unsafe && /\\bctx\\./.test(code) && /\\btime\\b/.test(code)) {
-                  const block = "```bright-video\\n" + code + "\\n```\\n\\n";
+                  const block = "```bright-video\n" + code + "\n```\n\n";
                   emit({ type: "delta", text: block });
                   await new Promise<void>((resolve) => setTimeout(resolve, 8000));
                   if (request.signal.aborted) return;
@@ -607,7 +607,7 @@ export const Route = createFileRoute("/api/ai")({
                     messages: [
                       { role: "system", content: "Eres Bright. Escribe la respuesta natural que acompaña al vídeo que acaba de terminar. Mantén el idioma, tono y nivel de informalidad del usuario. Sé breve, contextual y puedes usar emojis si encajan. No menciones código, Canvas, grabación, herramientas ni razonamiento interno. No afirmes detalles que no estén en la petición. Devuelve solo una o dos frases." },
                       ...history.slice(-6),
-                      { role: "user", content: "Petición original: " + question.slice(0, 1800) + "\\nEl vídeo se ha generado correctamente en el navegador. Redacta la respuesta final para acompañarlo." }
+                      { role: "user", content: "Petición original: " + question.slice(0, 1800) + "\nEl vídeo se ha generado correctamente en el navegador. Redacta la respuesta final para acompañarlo." }
                     ],
                     temperature: 0.75, search: false, maxTokens: 140, effort: "low", signal: request.signal, emit: () => {},
                   });
