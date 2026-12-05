@@ -568,7 +568,8 @@ export const Route = createFileRoute("/api/ai")({
                   temperature: body.temperature,
                   search: Boolean(search),
                   allowGeminiFallback: true,
-                  maxTokens: creatingVideo ? 6000 : creatingMusic ? 2000 : undefined,
+                  maxTokens: creatingVideo ? 3000 : creatingMusic ? 2000 : undefined,
+                  waitBudgetMs: creatingVideo ? 300_000 : undefined,
                   effort: creatingVideo || creatingMusic ? "low" : undefined,
                   partial: body.resumePartial,
                   signal: request.signal,
@@ -593,6 +594,12 @@ export const Route = createFileRoute("/api/ai")({
               }
               if (!result) return;
               if (creatingVideo) {
+                if (result.error === "paused") {
+                  emit({ type: "step", id: "video-creator", kind: "video", label: "Generación pausada por límite de tokens", state: "fail", reason: "Los modelos disponibles alcanzaron temporalmente su límite de tokens o de solicitudes." });
+                  const failure = "La generación del vídeo se pausó porque los modelos disponibles alcanzaron su límite temporal de tokens. No se creó el vídeo. Inténtalo de nuevo cuando se restablezca el límite.";
+                  emit({ type: "delta", text: failure });
+                  result = { ...result, ok: false, text: failure, error: "video_paused" };
+                } else {
                 const source = result.text || videoBufferedText;
                 const match = result.ok ? source.match(/\x60\x60\x60bright-video\s*([\s\S]*?)\x60\x60\x60/i) : null;
                 const code = match?.[1]?.trim() ?? "";
@@ -626,6 +633,7 @@ export const Route = createFileRoute("/api/ai")({
                   const failure = "No pude preparar el vídeo en este intento. Puedes volver a intentarlo con una descripción un poco más concreta.";
                   emit({ type: "delta", text: failure });
                   result = { ...result, ok: false, text: failure, error: "video_code_invalid" };
+                }
                 }
               }
               if (creatingMessageForm) {
