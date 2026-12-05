@@ -4,6 +4,7 @@ import { Brain, Check, Loader2, Trash2, Zap } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { recordClientMemoryDiagnostic } from "@/lib/client-error-logs";
 
 type Memory = { id: string; content: string; created_at: string };
 
@@ -23,9 +24,48 @@ function SettingsPage() {
     const { data } = await supabase.auth.getSession();
     const token = data.session?.access_token;
     if (!token) throw new Error("Inicia sesión para administrar tu memoria.");
-    const response = await fetch("/api/memory", { method, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    let response: Response;
+    try {
+      response = await fetch("/api/memory", { method, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "Error de conexión desconocido";
+      recordClientMemoryDiagnostic({
+        operation: `Memoria ${method}`,
+        level: "error",
+        message: `La solicitud de memoria no llegó a recibir respuesta: ${message}`,
+        reason: "No se recibió respuesta de /api/memory. Puede ser un problema de conexión, una interrupción del servidor o una solicitud cancelada.",
+        code: "NETWORK_OR_ABORT",
+      });
+      throw cause;
+    }
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.message ?? "No se pudo actualizar la memoria.");
+    if (!response.ok) {
+      const code = typeof payload.code === "string" ? payload.code : `HTTP_${response.status}`;
+      const message = typeof payload.message === "string" ? payload.message : "No se pudo actualizar la memoria.";
+      const reason = response.status === 401
+        ? "La API rechazó la solicitud por autenticación. Revisa si la sesión sigue vigente."
+        : response.status === 403
+          ? "La API rechazó la solicitud por autorización."
+          : response.status === 503
+            ? "La API de memoria no pudo completar la operación. El registro del servidor contiene el error interno si falló la consulta a Supabase."
+            : `La API de memoria respondió con HTTP ${response.status}.`;
+      recordClientMemoryDiagnostic({
+        operation: `Memoria ${method}`,
+        level: response.status >= 500 ? "error" : "warning",
+        message,
+        reason,
+        code,
+      });
+      throw new Error(message);
+    }
+    if (method === "PATCH") {
+      recordClientMemoryDiagnostic({
+        operation: "Guardar ajuste de memoria",
+        level: "info",
+        message: `Ajuste de memoria guardado correctamente: ${body && typeof body === "object" && "enabled" in body && body.enabled === true ? "activado" : "desactivado"}.`,
+        code: "MEMORY_SETTING_SAVED",
+      });
+    }
     return payload as { enabled: boolean; memories: Memory[] };
   };
 
