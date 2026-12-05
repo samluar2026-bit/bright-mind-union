@@ -219,6 +219,8 @@ export async function streamAi(req: AiRequest, h: AiHandlers, signal: AbortSigna
             case "memory_candidates":
               if (memoryEnabledForRequest && Array.isArray(ev["memories"])) {
                 try {
+                  const latestMemoryState = await getSmartMemorySnapshot(memoryUserId);
+                  if (!latestMemoryState.enabled) break;
                   const saved = await addSmartMemories(memoryUserId, ev["memories"]);
                   if (saved > 0) recordClientMemoryDiagnostic({
                     operation: "Guardar recuerdos automáticos",
