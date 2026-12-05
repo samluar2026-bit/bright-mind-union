@@ -38,7 +38,7 @@ function SettingsPage() {
         <p className="mt-1 max-w-lg text-sm text-slate-500 dark:text-slate-400">Actívalo y recuerda mucho mejor. Los recuerdos se almacenan localmente en IndexedDB y pueden usarse en tus próximas conversaciones desde este dispositivo.</p>
         <div className="mt-5 flex w-full max-w-md items-center justify-between rounded-xl border border-blue-100 bg-blue-50/70 px-4 py-3 dark:border-blue-900/60 dark:bg-blue-950/30">
           <div className="text-left"><p className="text-sm font-medium">Activar memoria inteligente</p><p className="text-xs text-slate-500 dark:text-slate-400">{enabled ? "La memoria está activada" : "Desactivada"}</p></div>
-          {loading ? <Loader2 className="h-5 w-5 animate-spin text-blue-500" /> : <Switch checked={enabled} disabled={saving} onCheckedChange={toggle} aria-label="Activar memoria inteligente" />}
+          {loading ? <Loader2 className="h-5 w-5 animate-spin text-blue-500" /> : <Switch checked={enabled} disabled={saving || !user || user.is_anonymous === true} onCheckedChange={toggle} aria-label="Activar memoria inteligente" />}
         </div>
         <p className="mt-3 max-w-md text-xs text-slate-500 dark:text-slate-400">Solo se guardan preferencias y detalles útiles no sensibles. Puedes apagarla o borrar tus recuerdos cuando quieras. Los datos no se sincronizan con otros dispositivos y pueden perderse si borras el almacenamiento del navegador.</p>
       </div>
