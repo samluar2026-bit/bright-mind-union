@@ -8,6 +8,7 @@ import { Check, Copy, Eye, X } from "lucide-react";
 import { GeneratedImage } from "@/components/chat/GeneratedImage";
 import { supabase } from "@/integrations/supabase/client";
 import { ReactPreview } from "@/components/chat/ReactPreview";
+import { VideoCreator } from "@/components/chat/VideoCreator";
 import { limitMarkdownImages } from "@/lib/chat-media";
 import type { Source } from "@/lib/ai-client";
 
@@ -99,6 +100,7 @@ function CodeBlock({
   const canPreview = isPreviewableHtml(lang, code);
   if (className?.includes("language-bright-image")) return <GeneratedImage code={code} />;
   if (className?.includes("language-bright-react")) return <ReactPreview code={code} />;
+  if (className?.includes("language-bright-video")) return <VideoCreator code={code} />;
   return (
     <div className="my-3 overflow-hidden rounded-xl border border-border bg-[oklch(0.16_0.02_265)] text-[oklch(0.93_0.01_255)]">
       <div className="flex items-center justify-between border-b border-[oklch(1_0_0/8%)] px-3 py-1.5 text-xs text-[oklch(0.72_0.03_260)]">
