@@ -668,9 +668,16 @@ export const Route = createFileRoute("/api/ai")({
                   try {
                     const { generateImage, imageSettings } = await import("@/lib/server/image-gateway.server");
                     const imagePrompt = `Create one high-quality photorealistic image based on this request. Natural realistic lighting, authentic textures, coherent composition, detailed subject, no captions or watermarks. User request: ${question.slice(0, 3500)}`;
-                    const upstream = await withOperationTimeout(request.signal, 90_000, (signal) => generateImage(imagePrompt, false, signal));
-                    if (upstream.ok) {
-                      const payload = await withOperationTimeout(request.signal, 20_000, (signal) => upstream.json() as Promise<{ data?: { b64_json?: string; url?: string }[] }>);
+                    const generated = await withOperationTimeout(request.signal, 90_000, async (signal) => {
+                      const response = await generateImage(imagePrompt, false, signal);
+                      const payload = response.ok
+                        ? await response.json() as { data?: { b64_json?: string; url?: string }[] }
+                        : null;
+                      return { response, payload };
+                    });
+                    const upstream = generated.response;
+                    if (upstream.ok && generated.payload) {
+                      const payload = generated.payload;
                       const encoded = payload.data?.[0]?.b64_json;
                       if (encoded) {
                         const imageDataUrl = `data:image/png;base64,${encoded}`;
