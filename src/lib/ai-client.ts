@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
-import { recordAiOperationDiagnostic, recordClientNetworkDiagnostic } from "@/lib/client-error-logs";
+import { recordAiOperationDiagnostic, recordClientMemoryDiagnostic, recordClientNetworkDiagnostic } from "@/lib/client-error-logs";
+import { addSmartMemories, getSmartMemorySnapshot } from "@/lib/smart-memory";
 
 export type AiStatus = "idle" | "connecting" | "reading" | "digesting" | "searching" | "video" | "generating" | "switching" | "waiting" | "done" | "error";
 export type Source = { title: string; url: string; id?: string; imageUrl?: string; originalImageUrl?: string; license?: string; storagePath?: string };
@@ -72,13 +73,32 @@ export async function streamAi(req: AiRequest, h: AiHandlers, signal: AbortSigna
     const { data } = await supabase.auth.getSession();
     const token = data.session?.access_token;
     if (!token) throw new AiError("unauthorized", "Inicia sesión para usar la IA.");
+    const memoryUserId = data.session.user.id;
+    let memoryEnabledForRequest = false;
+    let memoryPayload: { enabled: boolean; memories: string[] } | undefined;
+    if (req.mode === "chat" && !req.call) {
+      try {
+        const snapshot = await getSmartMemorySnapshot(memoryUserId);
+        memoryEnabledForRequest = snapshot.enabled;
+        memoryPayload = { enabled: snapshot.enabled, memories: snapshot.enabled ? snapshot.memories.map((item) => item.content) : [] };
+      } catch (cause) {
+        const message = cause instanceof Error ? cause.message : "No se pudo leer IndexedDB.";
+        recordClientMemoryDiagnostic({
+          operation: "Leer memoria para contexto de IA",
+          level: "error",
+          message,
+          reason: "La conversación seguirá sin recuerdos porque IndexedDB no pudo leerse.",
+          code: "INDEXEDDB_CONTEXT_READ_FAILED",
+        });
+      }
+    }
 
     let res: Response;
     try {
       res = await fetch("/api/ai", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ ...req, resumePartial: text || undefined, resumeReact }),
+        body: JSON.stringify({ ...req, ...(memoryPayload ? { memory: memoryPayload } : {}), resumePartial: text || undefined, resumeReact }),
         signal,
       });
     } catch (e) {
@@ -194,6 +214,37 @@ export async function streamAi(req: AiRequest, h: AiHandlers, signal: AbortSigna
             case "sources":
               sources = ev["sources"];
               h.onSources?.(sources);
+              break;
+            case "memory_candidates":
+              if (memoryEnabledForRequest && Array.isArray(ev["memories"])) {
+                try {
+                  const saved = await addSmartMemories(memoryUserId, ev["memories"]);
+                  if (saved > 0) recordClientMemoryDiagnostic({
+                    operation: "Guardar recuerdos automáticos",
+                    level: "info",
+                    message: `Se guardaron ${saved} recuerdo(s) nuevo(s) en IndexedDB.`,
+                    code: "MEMORY_CANDIDATES_SAVED",
+                  });
+                } catch (cause) {
+                  const message = cause instanceof Error ? cause.message : "Error desconocido de IndexedDB.";
+                  recordClientMemoryDiagnostic({
+                    operation: "Guardar recuerdos automáticos",
+                    level: "error",
+                    message,
+                    reason: "La IA encontró recuerdos, pero el navegador no pudo guardarlos en IndexedDB.",
+                    code: "INDEXEDDB_AUTO_SAVE_FAILED",
+                  });
+                }
+              }
+              break;
+            case "memory_diagnostic":
+              recordClientMemoryDiagnostic({
+                operation: "Extraer recuerdos automáticos",
+                level: "warning",
+                message: String(ev["message"] ?? "No se pudieron extraer recuerdos."),
+                reason: "La extracción automática de recuerdos falló; la respuesta principal de Bright no se interrumpió.",
+                code: String(ev["code"] ?? "MEMORY_EXTRACTION_FAILED"),
+              });
               break;
             case "done":
               model = ev["model"];
