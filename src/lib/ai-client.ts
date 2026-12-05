@@ -1,9 +1,9 @@
 import { supabase } from "@/integrations/supabase/client";
-import { recordClientNetworkDiagnostic } from "@/lib/client-error-logs";
+import { recordAiOperationDiagnostic, recordClientNetworkDiagnostic } from "@/lib/client-error-logs";
 
 export type AiStatus = "idle" | "connecting" | "reading" | "digesting" | "searching" | "video" | "generating" | "switching" | "waiting" | "done" | "error";
 export type Source = { title: string; url: string; id?: string; imageUrl?: string; originalImageUrl?: string; license?: string; storagePath?: string };
-export type Step = { id: string; kind: "search" | "read" | "digest" | "image_search" | "image_create" | "video" | "create_web" | "edit_web" | "agent" | "music"; label: string; state: "run" | "ok" | "fail"; at?: number };
+export type Step = { id: string; kind: "search" | "read" | "digest" | "image_search" | "image_create" | "video" | "create_web" | "edit_web" | "agent" | "music"; label: string; state: "run" | "ok" | "fail"; at?: number; reason?: string };
 
 export type AiRequest = {
   mode: "chat" | "tool";
@@ -53,6 +53,19 @@ export async function streamAi(req: AiRequest, h: AiHandlers, signal: AbortSigna
   let sources: Source[] = [];
   let attempt = 0;
   let resumeReact = false;
+  const activeSteps = new Map<string, { kind: Step["kind"]; label: string; startedAt: number; timer: ReturnType<typeof setTimeout> }>();
+  const STEP_STALL_MS = 120_000;
+  const finishActiveSteps = (reason: string, state: "fail" | "warning" = "fail") => {
+    for (const [id, active] of activeSteps) {
+      clearTimeout(active.timer);
+      activeSteps.delete(id);
+      const durationMs = Date.now() - active.startedAt;
+      recordAiOperationDiagnostic({ operation: active.label, state: state === "fail" ? "failed" : "warning", durationMs, reason, code: state === "fail" ? "missing_terminal_event" : "operation_interrupted" });
+      if (state === "fail") h.onStep?.({ id, kind: active.kind, label: active.label, state: "fail", reason });
+    }
+  };
+  const requestStartedAt = Date.now();
+  recordAiOperationDiagnostic({ operation: "Solicitud de IA", state: "started" });
   h.onStatus?.("connecting");
 
   while (!signal.aborted) {
@@ -69,7 +82,10 @@ export async function streamAi(req: AiRequest, h: AiHandlers, signal: AbortSigna
         signal,
       });
     } catch (e) {
-      if (signal.aborted) break;
+      if (signal.aborted) {
+        finishActiveSteps("La solicitud fue cancelada durante la conexión.", "warning");
+        break;
+      }
       if (req.call) throw new AiError("call_connection", "La conexión de la llamada se interrumpió.");
       attempt++;
       h.onStatus?.("waiting", { retryIn: Math.min(5 * attempt, 30) });
@@ -84,6 +100,7 @@ export async function streamAi(req: AiRequest, h: AiHandlers, signal: AbortSigna
       } catch {
         /* not json */
       }
+      recordAiOperationDiagnostic({ operation: "Respuesta HTTP de /api/ai", state: "failed", reason: payload.message ?? "El servidor respondió HTTP " + res.status + ".", code: payload.error ?? "http_" + res.status });
       if (req.call) throw new AiError(payload.error ?? `http_${res.status}`, payload.message ?? `Error ${res.status}`);
       if (res.status >= 500 && payload.error !== "not_configured" && payload.error !== "provider_disabled") {
         attempt++;
@@ -128,19 +145,60 @@ export async function streamAi(req: AiRequest, h: AiHandlers, signal: AbortSigna
               break;
             case "model":
               model = ev["model"];
+              recordAiOperationDiagnostic({ operation: "Modelo IA " + String(ev["model"]), state: "completed" });
               h.onModel?.(ev["model"]);
               h.onStatus?.("generating", { model: ev["model"] });
               break;
-            case "step":
+            case "step": {
               if (ev["kind"] === "create_web" || ev["kind"] === "edit_web") resumeReact = true;
-              h.onStep?.({ id: String(ev["id"]), kind: ev["kind"], label: String(ev["label"] ?? ""), state: ev["state"] });
+              const id = String(ev["id"]);
+              const kind = String(ev["kind"]) as Step["kind"];
+              const label = String(ev["label"] ?? "Operación de IA");
+              const state = ev["state"] === "ok" || ev["state"] === "fail" ? ev["state"] : "run";
+              const reason = typeof ev["reason"] === "string" ? ev["reason"] : undefined;
+              if (state === "run") {
+                const previous = activeSteps.get(id);
+                if (previous) clearTimeout(previous.timer);
+                const startedAt = Date.now();
+                const timer = setTimeout(() => {
+                  const current = activeSteps.get(id);
+                  if (current?.startedAt === startedAt) {
+                    recordAiOperationDiagnostic({
+                      operation: label,
+                      state: "stalled",
+                      durationMs: Date.now() - startedAt,
+                      reason: "La operación sigue abierta y no ha emitido un resultado final después de 120 segundos. Se está vigilando; esto no confirma por sí solo que haya fallado.",
+                      code: "operation_timeout_warning",
+                    });
+                  }
+                }, STEP_STALL_MS);
+                activeSteps.set(id, { kind, label, startedAt, timer });
+                recordAiOperationDiagnostic({ operation: label, state: "started" });
+              } else {
+                const active = activeSteps.get(id);
+                if (active) {
+                  clearTimeout(active.timer);
+                  activeSteps.delete(id);
+                }
+                recordAiOperationDiagnostic({
+                  operation: label,
+                  state: state === "ok" ? "completed" : "failed",
+                  durationMs: active ? Date.now() - active.startedAt : undefined,
+                  reason,
+                  code: state === "fail" ? "operation_failed" : undefined,
+                });
+              }
+              h.onStep?.({ id, kind, label, state, ...(reason ? { reason } : {}) });
               break;
+            }
             case "sources":
               sources = ev["sources"];
               h.onSources?.(sources);
               break;
             case "done":
               model = ev["model"];
+              finishActiveSteps("La respuesta terminó sin que la operación emitiera un evento final. La etapa se marca como incompleta para que no quede oculta.", "fail");
+              recordAiOperationDiagnostic({ operation: "Respuesta de IA", state: "completed", durationMs: Date.now() - requestStartedAt });
               finished = true;
               break;
             case "paused":
@@ -151,15 +209,21 @@ export async function streamAi(req: AiRequest, h: AiHandlers, signal: AbortSigna
               h.onQuotaWarning?.(String(ev["provider"] ?? "un proveedor"));
               break;
             case "error":
+              finishActiveSteps(String(ev["message"] ?? "La solicitud terminó con un error."), "fail");
+              recordAiOperationDiagnostic({ operation: "Respuesta de IA", state: "failed", durationMs: Date.now() - requestStartedAt, reason: String(ev["message"] ?? "El servidor informó un error."), code: String(ev["code"] ?? "server_error") });
               throw new AiError(ev["code"], ev["message"]);
           }
         }
       }
     } catch (e) {
       if (e instanceof AiError) throw e;
-      if (signal.aborted) break;
+      if (signal.aborted) {
+        finishActiveSteps("La solicitud fue cancelada durante la lectura del flujo.", "warning");
+        break;
+      }
       const detail = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
       recordClientNetworkDiagnostic(`La lectura del flujo /api/ai se interrumpió después de iniciar la respuesta. ${detail}; caracteresRecibidos=${text.length}; intento=${attempt + 1}`, "error", "/api/ai");
+      recordAiOperationDiagnostic({ operation: "Flujo de respuesta IA", state: "warning", durationMs: Date.now() - requestStartedAt, reason: detail, code: "stream_interrupted" });
       if (req.call) throw new AiError("call_stream_interrupted", "La respuesta de voz se interrumpió.");
       pausedFor = 5; // connection dropped: resume
     }
@@ -167,7 +231,14 @@ export async function streamAi(req: AiRequest, h: AiHandlers, signal: AbortSigna
       h.onStatus?.("done");
       return { text, model, sources };
     }
-    if (signal.aborted) break;
+    if (signal.aborted) {
+      finishActiveSteps("La operación fue cancelada por la señal de la solicitud.", "warning");
+      recordAiOperationDiagnostic({ operation: "Solicitud de IA", state: "warning", durationMs: Date.now() - requestStartedAt, reason: "La solicitud fue cancelada antes de completarse.", code: "request_aborted" });
+      break;
+    }
+    if (activeSteps.size) {
+      recordAiOperationDiagnostic({ operation: "Etapas de herramientas", state: "warning", reason: "El flujo terminó sin confirmación final de una o más operaciones. Bright intentará reanudar la respuesta.", code: "missing_step_confirmation" });
+    }
     if (req.call) throw new AiError("call_incomplete", "La respuesta de voz terminó sin completarse.");
     // Quota exhausted everywhere or connection dropped: keep "preparing", wait and resume.
     h.onStatus?.("waiting", { retryIn: pausedFor || 10 });

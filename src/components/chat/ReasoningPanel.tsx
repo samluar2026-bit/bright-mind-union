@@ -26,7 +26,7 @@ const KIND_ICON = { search: Globe, read: Link2, digest: FileText, image_search: 
 function StepLine({ step }: { step: Step }) {
   const Icon = KIND_ICON[step.kind] ?? Globe;
   return (
-    <div className="flex items-center gap-2 py-1 text-[13px] text-muted-foreground">
+    <div className="flex flex-wrap items-center gap-2 py-1 text-[13px] text-muted-foreground">
       <span className="text-muted-foreground/60">↳</span>
       <span className="relative flex shrink-0 items-center gap-0.5 text-neon">{step.kind === "image_search" && <svg viewBox="0 0 8 14" className="h-3.5 w-2" aria-hidden="true"><path d="M1 3h5M0 7h4M1 11h5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>}<Icon className="h-3.5 w-3.5" /></span>
       <span className="min-w-0 flex-1 truncate">{step.label}</span>
@@ -36,6 +36,9 @@ function StepLine({ step }: { step: Step }) {
         <Check className="h-3.5 w-3.5 shrink-0 text-primary" aria-label="Listo" />
       ) : (
         <X className="h-3.5 w-3.5 shrink-0 text-destructive" aria-label="No se pudo" />
+      )}
+      {step.state === "fail" && step.reason && (
+        <p className="basis-full pl-8 text-xs leading-relaxed text-destructive/90">{step.reason}</p>
       )}
     </div>
   );

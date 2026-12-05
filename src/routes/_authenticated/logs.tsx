@@ -37,6 +37,7 @@ function LogsPage() {
   const errors = logs.filter((log) => log.level === "error").length;
   const warnings = logs.filter((log) => log.level === "warning").length;
   const info = logs.filter((log) => log.level === "info").length;
+  const aiOperations = logs.filter((log) => log.kind === "IA").length;
 
   return (
     <AppShell>
@@ -63,7 +64,7 @@ function LogsPage() {
           </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <div className="glass rounded-2xl p-4">
             <p className="text-sm text-muted-foreground">Registros totales</p>
             <p className="mt-1 text-3xl font-bold tabular-nums">{logs.length}</p>
@@ -80,12 +81,16 @@ function LogsPage() {
             <p className="text-sm text-muted-foreground">Información</p>
             <p className="mt-1 text-3xl font-bold tabular-nums">{info}</p>
           </div>
+          <div className="glass rounded-2xl p-4">
+            <p className="text-sm text-muted-foreground">Operaciones IA</p>
+            <p className="mt-1 text-3xl font-bold tabular-nums">{aiOperations}</p>
+          </div>
         </div>
 
         <div className="rounded-2xl border border-amber-500/25 bg-amber-500/5 p-4 text-sm text-muted-foreground">
           <p className="font-semibold text-foreground">Qué comprueba automáticamente</p>
-          <p className="mt-1">Al abrir la aplicación se revisa silenciosamente si el navegador ofrece síntesis de voz, voces instaladas, grabación, micrófono y AudioContext. No activa el micrófono ni reproduce sonidos. Durante el uso también registra el inicio, fin, cancelación y errores de lectura, dictado y llamadas.</p>
-          <p className="mt-2">Los motivos mostrados son diagnósticos probables basados en los eventos disponibles, no una garantía de la causa raíz. Los registros se guardan solo en este navegador y no incluyen el contenido del audio ni el texto hablado.</p>
+          <p className="mt-1">Al abrir la aplicación se revisa silenciosamente si el navegador ofrece síntesis de voz, voces instaladas, grabación, micrófono y AudioContext. Durante el uso también registra eventos de lectura, dictado, llamadas y operaciones de IA: inicio, finalización, fallos y etapas que no emiten una confirmación.</p>
+          <p className="mt-2">Las operaciones de IA que siguen abiertas durante más de 120 segundos generan una advertencia. Si el flujo termina sin un evento final, se registra como operación incompleta y se muestra el motivo disponible en el panel de pensamiento. Los registros se guardan solo en este navegador; no se guarda el razonamiento privado ni el contenido de tus mensajes.</p>
         </div>
 
         {logs.length === 0 ? (

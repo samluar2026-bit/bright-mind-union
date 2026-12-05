@@ -252,7 +252,19 @@ export const Route = createFileRoute("/api/ai")({
         const stream = new ReadableStream<Uint8Array>({
           async start(controller) {
             const enc = new TextEncoder();
+            const activeServerSteps = new Map<string, { kind: string; label: string }>();
             const emit = (e: unknown) => {
+              if (e && typeof e === "object") {
+                const event = e as Record<string, unknown>;
+                if (event["type"] === "step" && typeof event["id"] === "string") {
+                  const id = event["id"];
+                  if (event["state"] === "run") {
+                    activeServerSteps.set(id, { kind: String(event["kind"] ?? "agent"), label: String(event["label"] ?? "Operación de IA") });
+                  } else if (event["state"] === "ok" || event["state"] === "fail") {
+                    activeServerSteps.delete(id);
+                  }
+                }
+              }
               try {
                 controller.enqueue(enc.encode(JSON.stringify(e) + "\n"));
               } catch {
@@ -791,6 +803,17 @@ export const Route = createFileRoute("/api/ai")({
               emit({ type: "error", code: "server", message: "Error interno del servidor. Inténtalo de nuevo." });
               await recordUsage({ user_id: userId, kind: body.mode, provider: "groq", status: "error", error: e instanceof Error ? e.message.slice(0, 500) : "server" });
             } finally {
+              for (const [id, step] of activeServerSteps) {
+                emit({
+                  type: "step",
+                  id,
+                  kind: step.kind,
+                  label: step.label,
+                  state: "fail",
+                  reason: "El servidor cerró el flujo sin emitir un resultado final para esta operación. Puede haberse interrumpido o haber fallado internamente.",
+                });
+              }
+              activeServerSteps.clear();
               try {
                 controller.close();
               } catch {

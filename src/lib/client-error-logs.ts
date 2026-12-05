@@ -3,10 +3,13 @@ export type ClientErrorLevel = "info" | "warning" | "error";
 export type ClientErrorLog = {
   id: string;
   timestamp: string;
-  kind: "JavaScript" | "Promesa" | "Consola" | "HTTP" | "Voz" | "Sistema";
+  kind: "JavaScript" | "Promesa" | "Consola" | "HTTP" | "Voz" | "Sistema" | "IA";
   level: ClientErrorLevel;
   message: string;
   reason?: string;
+  operation?: string;
+  durationMs?: number;
+  code?: string;
   location: string;
   route: string;
 };
@@ -82,6 +85,34 @@ function writeLog(entry: Omit<ClientErrorLog, "id" | "timestamp" | "route">) {
   } catch {
     // Diagnostics must never interrupt the application.
   }
+}
+
+export function recordAiOperationDiagnostic(args: {
+  operation: string;
+  state: "started" | "completed" | "failed" | "stalled" | "warning";
+  durationMs?: number;
+  reason?: string;
+  code?: string;
+  location?: string;
+}) {
+  if (typeof window === "undefined") return;
+  const labels = { started: "iniciada", completed: "completada", failed: "falló", stalled: "sin respuesta", warning: "advertencia" } as const;
+  const level: ClientErrorLevel = args.state === "failed" ? "error" : args.state === "stalled" || args.state === "warning" ? "warning" : "info";
+  const details = [
+    clean(args.operation) + ": " + labels[args.state],
+    args.code ? "código=" + clean(args.code) : "",
+    typeof args.durationMs === "number" ? "duración=" + Math.max(0, Math.round(args.durationMs)) + " ms" : "",
+  ].filter(Boolean).join(" · ");
+  writeLog({
+    kind: "IA",
+    level,
+    message: clean(details),
+    reason: args.reason ? clean(args.reason) : undefined,
+    operation: clean(args.operation),
+    durationMs: args.durationMs,
+    code: args.code ? clean(args.code) : undefined,
+    location: safeLocation(args.location),
+  });
 }
 
 export function recordClientVoiceDiagnostic(message: string, level?: ClientErrorLevel) {
