@@ -266,7 +266,8 @@ export const Route = createFileRoute("/api/ai")({
                 }
               }
               try {
-                controller.enqueue(enc.encode(JSON.stringify(e) + "\n"));              } catch {
+                controller.enqueue(enc.encode(JSON.stringify(e) + "\n"));
+              } catch {
                 /* closed */
               }
             };
@@ -537,7 +538,8 @@ export const Route = createFileRoute("/api/ai")({
                 const originalText = result.text || musicBufferedText;
                 let parsedMusic = result.ok ? parseMusicBlock(originalText) : { text: "", music: undefined };
                 if (!parsedMusic.music && result.ok) {
-                  emit({ type: "step", id: "music-recovery", kind: "music", label: "Preparando la composición musical", state: "run" });                  const recovery = await runEngine({
+                  emit({ type: "step", id: "music-recovery", kind: "music", label: "Preparando la composición musical", state: "run" });
+                  const recovery = await runEngine({
                     apiKey, chain,
                     messages: [
                       { role: "system", content: "Eres un compositor musical. Devuelve ÚNICAMENTE un bloque de código bright-music con un JSON válido y exactamente estas claves: title, style, bpm, notes, chords, lyrics. bpm entre 70 y 140; notes: 24-48 notas en notación C4, D4, F#4, Bb3; chords: 6-12 arrays de exactamente 3 notas; lyrics: 4-8 líneas originales en el idioma del usuario, acepta texto con saltos de línea o una lista de líneas. Devuelve siempre el bloque estructurado, nunca un saludo ni una respuesta de texto normal. No expliques ni describas cómo componer. Crea una composición reproducible que cumpla la petición original." },
@@ -631,7 +633,7 @@ export const Route = createFileRoute("/api/ai")({
                       const encoded = payload.data?.[0]?.b64_json;
                       if (encoded) {
                         const imageDataUrl = `data:image/png;base64,${encoded}`;
-                        emit({ type: "delta", text: \`\`\`bright-image\n${imageDataUrl}\n\`\`\`\n\n\` });
+                        emit({ type: "delta", text: "```bright-image\n" + imageDataUrl + "\n```\n\n" });
                         deliveredRealImage = true;
                         await recordUsage({ user_id: userId, kind: "image", provider: "lovable-ai", model: imageSettings.model, status: "ok" });
                       } else if (payload.data?.[0]?.url) {
@@ -639,7 +641,7 @@ export const Route = createFileRoute("/api/ai")({
                         if (remote.ok) {
                           const mime = remote.headers.get("Content-Type")?.startsWith("image/") ? remote.headers.get("Content-Type")! : "image/png";
                           const encodedUrl = `data:${mime};base64,${Buffer.from(await remote.arrayBuffer()).toString("base64")}`;
-                          emit({ type: "delta", text: \`\`\`bright-image\n${encodedUrl}\n\`\`\`\n\n\` });
+                          emit({ type: "delta", text: "```bright-image\n" + encodedUrl + "\n```\n\n" });
                           deliveredRealImage = true;
                           await recordUsage({ user_id: userId, kind: "image", provider: "lovable-ai", model: imageSettings.model, status: "ok" });
                         }
@@ -657,7 +659,7 @@ export const Route = createFileRoute("/api/ai")({
                   const fallback = imageBufferedText || result.text;
                   if (fallback) emit({ type: "delta", text: fallback });
                 }
-                const created = deliveredRealImage || (result.ok && /\`\`\`bright-image\\s+<svg[\\s\\S]*<\\/svg>\\s*\`\`\`/.test(imageBufferedText || result.text));
+                const created = deliveredRealImage || (result.ok && /```bright-image\s+<svg[\s\S]*<\/svg>\s*```/.test(imageBufferedText || result.text));
                 emit({ type: "step", id: "visual-tool", kind: "image_create", label: created ? (deliveredRealImage ? "Imagen realista lista" : "Ilustración lista para dibujar") : "No se creó la imagen", state: created ? "ok" : "fail" });
               }
               if (creatingReact) {
@@ -843,7 +845,8 @@ export const Route = createFileRoute("/api/ai")({
             } finally {
               for (const [id, step] of activeServerSteps) {
                 emit({
-                  type: "step",                  id,
+                  type: "step",
+                  id,
                   kind: step.kind,
                   label: step.label,
                   state: "fail",
