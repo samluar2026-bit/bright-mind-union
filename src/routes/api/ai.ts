@@ -416,6 +416,7 @@ export const Route = createFileRoute("/api/ai")({
                 const decision = choice.decision;
                 if (decision.action === "create_message_form") {
                   creatingMessageForm = true;
+                  if (decision.explanation) emit({ type: "reasoning", text: decision.explanation + "\n" });
                   emit({ type: "step", id: "message-form-creator", kind: "message_form", label: "Creador de formularios de mensajes", state: "run" });
                   systemText += "\n\nFORMULARIO INTERACTIVO DE MENSAJES: responde primero al usuario con una frase o explicación breve y útil. Al final de tu respuesta añade exactamente un bloque de código etiquetado bright-message-form que contenga SOLO JSON válido con estas claves: title, description, recipientLabel, recipientPlaceholder, purposeLabel, purposePlaceholder, detailsLabel, detailsPlaceholder, toneOptions, defaultTone, submitLabel. Los primeros ocho valores son cadenas breves en el idioma del usuario; toneOptions es una lista de 3 a 5 tonos cortos y defaultTone debe coincidir exactamente con uno de ellos. El formulario debe adaptarse a la petición y al contexto; no inventes destinatarios ni detalles personales. Usa etiquetas y ejemplos apropiados al caso. No escribas el formulario como Markdown ni como una lista: usa el bloque estructurado exacto. La respuesta normal debe aparecer antes del bloque. No menciones nombres internos de herramientas ni el razonamiento privado.";
                 } else if (decision.action === "create_music") {
@@ -582,7 +583,7 @@ export const Route = createFileRoute("/api/ai")({
               if (!result) return;
               if (creatingMessageForm) {
                 const formText = result.text || messageFormBufferedText;
-                const formBlock = formText.match(/```bright-message-form\\s*([\\s\\S]*?)```/i);
+                const formBlock = formText.match(/```bright-message-form\s*([\s\S]*?)```/i);
                 let validForm = false;
                 if (result.ok && formBlock?.[1]) {
                   try {
@@ -611,7 +612,7 @@ export const Route = createFileRoute("/api/ai")({
                   emit({ type: "step", id: "message-form-creator", kind: "message_form", label: "Formulario de mensajes preparado", state: "ok" });
                   result = { ...result, text: formText };
                 } else {
-                  const safeText = formText.replace(/```bright-message-form[\\s\\S]*?```/gi, "").trim();
+                  const safeText = formText.replace(/```bright-message-form[\s\S]*?```/gi, "").trim();
                   if (safeText) emit({ type: "delta", text: safeText });
                   emit({ type: "step", id: "message-form-creator", kind: "message_form", label: "No se pudo preparar el formulario", state: "fail", reason: "La estructura del formulario no pasó la validación." });
                   result = { ...result, text: safeText };
