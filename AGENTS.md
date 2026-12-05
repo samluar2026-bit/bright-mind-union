@@ -36,3 +36,5 @@ use the editor.
 - Call responses reuse the authenticated Groq endpoint and speak with browser speech synthesis; this avoids an additional paid voice provider and preserves quota fallback.
 - Gemini (GEMINI_API_KEY, OpenAI-compatible endpoint) is appended silently after all Groq models in `runEngine`; it gets the identical prompt so the persona never changes, and exhaustion keeps the same wait/resume flow.
 - Guest access is a public text-only trial using a CSRF-protected server function; predefined SVG avatars partition browser-local conversation history, never authentication or permissions. Read storage after hydration and never create anonymous auth accounts or access account data, paid tools or protected routes, so guests remain isolated without needing an account.
+
+- tsconfig keeps exactOptionalPropertyTypes and noPropertyAccessFromIndexSignature off; existing chat/AI/music code relies on loose optional and index access, and the strict flags blocked the build.
