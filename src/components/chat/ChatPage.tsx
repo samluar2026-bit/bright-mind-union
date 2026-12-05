@@ -816,13 +816,13 @@ function MessageRow({ msg, avatarUrl, canRegenerate, canEdit, onRegenerate, onEd
   }
 
   const waiting = msg.pending && !msg.content;
-  const hasThought = !!(msg.pending || msg.reasoning || msg.steps?.length);
+  const hasThought = !!(msg.reasoning || msg.steps?.length);
   return (
     <div className="group flex gap-3">
       <div className={cn("mt-0.5 h-8 w-8 shrink-0", animateMark && "bright-mark-arrive")}><LogoMark className="h-8 w-8" /></div>
       <div className="min-w-0 flex-1">
         {hasThought && (
-          <ReasoningPanel reasoning={msg.reasoning ?? ""} steps={msg.steps ?? []} thinking={!!msg.pending} thoughtMs={msg.thoughtMs ?? null} />
+          <ReasoningPanel reasoning={msg.reasoning ?? ""} steps={msg.steps ?? []} thinking={!!waiting} thoughtMs={msg.thoughtMs ?? null} />
         )}
         {waiting && hasThought ? null : waiting ? (
           <p className="flex items-center gap-2 py-1 text-sm text-muted-foreground">
