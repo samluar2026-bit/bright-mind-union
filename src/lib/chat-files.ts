@@ -16,7 +16,7 @@ export const MAX_DOC_CHARS = 2_000_000;
 const MAX_IMAGE_SIDE = 1600;
 const TEXT_EXT = /\.(txt|md|markdown|csv|tsv|json|xml|yml|yaml|html?|css|js|jsx|ts|tsx|py|java|c|cpp|cs|go|rs|php|rb|sql|sh|log|ini|toml|svg)$/i;
 
-export const ACCEPT = "video/mp4,.mp4,image/png,image/jpeg,image/webp,image/gif,.pdf,.txt,.md,.csv,.tsv,.json,.xml,.yml,.yaml,.html,.htm,.css,.js,.jsx,.ts,.tsx,.py,.java,.c,.cpp,.cs,.go,.rs,.php,.rb,.sql,.sh,.log,.ini,.toml,.svg";
+export const ACCEPT = "video/mp4,.mp4,image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp,image/tiff,image/svg+xml,.avif,.bmp,.tif,.tiff,.svg,.pdf,.txt,.md,.csv,.tsv,.json,.xml,.yml,.yaml,.html,.htm,.css,.js,.jsx,.ts,.tsx,.py,.java,.c,.cpp,.cs,.go,.rs,.php,.rb,.sql,.sh,.log,.ini,.toml,.svg";
 
 const readAsDataUrl = (b: Blob) =>
   new Promise<string>((resolve, reject) => {
@@ -26,16 +26,26 @@ const readAsDataUrl = (b: Blob) =>
     r.readAsDataURL(b);
   });
 
-/** Downscales large photos so they fit the vision provider limits (GIFs are kept as-is). */
+/** Normalizes supported reference images to PNG in the browser before upload. */
 async function prepareImage(file: File): Promise<string> {
-  if (file.type === "image/gif") return readAsDataUrl(file);
-  const bmp = await createImageBitmap(file);
-  const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(bmp.width, bmp.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(bmp.width * scale);
-  canvas.height = Math.round(bmp.height * scale);
-  canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL("image/jpeg", 0.86);
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    throw new Error(`No se pudo convertir "${file.name}" a PNG. Este navegador no puede decodificar ese formato.`);
+  }
+  try {
+    const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("No se pudo preparar la imagen de referencia.");
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/png");
+  } finally {
+    bitmap.close();
+  }
 }
 
 function htmlToReadable(html: string) {
@@ -128,7 +138,7 @@ function formatVideoTime(seconds: number) {
 
 export async function fileToAttachment(file: File, maxMb: number): Promise<Attachment> {
   if (file.size > maxMb * 1024 * 1024) throw new Error(`"${file.name}" supera el máximo de ${maxMb} MB de tu plan.`);
-  if (/^image\/(png|jpe?g|webp|gif)$/.test(file.type)) {
+  if (/^image\/(png|jpe?g|webp|gif|avif|bmp|tiff|svg\+xml)$/.test(file.type) || /\.(png|jpe?g|webp|gif|avif|bmp|tif|tiff|svg)$/i.test(file.name)) {
     return { kind: "image", name: file.name, dataUrl: await prepareImage(file) };
   }
   let text: string;
@@ -148,7 +158,7 @@ export async function fileToAttachment(file: File, maxMb: number): Promise<Attac
 export async function uploadImage(userId: string, att: ImageAtt): Promise<ImageAtt> {
   if (att.path || !att.dataUrl) return att;
   const blob = await (await fetch(att.dataUrl)).blob();
-  const ext = blob.type === "image/gif" ? "gif" : "jpg";
+  const ext = blob.type === "image/png" ? "png" : blob.type === "image/gif" ? "gif" : "jpg";
   const path = `${userId}/${crypto.randomUUID()}.${ext}`;
   const { error } = await supabase.storage.from("attachments").upload(path, blob, { contentType: blob.type });
   if (error) throw new Error("No se pudo subir la imagen.");
