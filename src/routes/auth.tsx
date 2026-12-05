@@ -94,9 +94,17 @@ function AuthPage() {
   const enterAsGuest = async () => {
     setGuestBusy(true);
     try {
-      await navigate({ to: "/guest" });
-    } catch {
-      toast.error("No se pudo abrir el chat de invitado. Inténtalo de nuevo.");
+      const { error } = await supabase.auth.signInAnonymously();
+      if (error) {
+        if (/anonymous.*(disabled|not enabled)|anonymous_provider_disabled/i.test(error.message)) {
+          throw new Error("El acceso anónimo todavía no está activado en Supabase. Activa Anonymous Sign-Ins en Authentication → Sign In / Providers.");
+        }
+        throw error;
+      }
+      await navigate({ to: "/chat", replace: true });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "No se pudo iniciar como invitado.";
+      toast.error(message);
     } finally {
       setGuestBusy(false);
     }
