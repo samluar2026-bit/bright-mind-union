@@ -1,4 +1,4 @@
-export type SmartMemory = { id: string; content: string; created_at: string };
+export type SmartMemory = { id: string; userId: string; content: string; created_at: string };
 export type SmartMemorySnapshot = { enabled: boolean; memories: SmartMemory[] };
 
 type SettingRow = { userId: string; enabled: boolean };
@@ -97,7 +97,7 @@ export async function addSmartMemories(userId: string, candidates: unknown[]): P
     const key = normalize(content);
     if (known.has(key)) continue;
     known.add(key);
-    additions.push({ id: crypto.randomUUID(), userId, content, created_at: new Date().toISOString() } as SmartMemory & { userId: string });
+    additions.push({ id: crypto.randomUUID(), userId, content, created_at: new Date().toISOString() });
     if (additions.length >= 3) break;
   }
   if (!additions.length) return 0;
