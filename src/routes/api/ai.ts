@@ -685,7 +685,7 @@ export const Route = createFileRoute("/api/ai")({
                     const fallbackText = fallback.ok ? fallback.text : "";
                     const svgBlock = fallbackText.match(/```bright-image\s*([\s\S]*?<svg[\s\S]*?<\/svg>[\s\S]*?)```/i);
                     if (svgBlock) {
-                      deliveryImageBlock = "```bright-image\n" + svgBlock[1].trim() + "\n```
+                      deliveryImageBlock = "```bright-image\n" + svgBlock[1].trim() + "\n```";
                       deliveredIllustration = true;
                     }
                   } catch (fallbackError) {
@@ -729,8 +729,8 @@ export const Route = createFileRoute("/api/ai")({
                     console.error("image caption error", captionError instanceof Error ? captionError.message : "unknown");
                   }
                   if (request.signal.aborted) return;
-                  if (captionText) emit({ type: "delta", text: captionText + "\\n\\n" });
-                  if (deliveryImageBlock) emit({ type: "delta", text: deliveryImageBlock + "\\n\\n" });
+                  if (captionText) emit({ type: "delta", text: captionText + "\n\n" });
+                  if (deliveryImageBlock) emit({ type: "delta", text: deliveryImageBlock + "\n\n" });
                 }
               }
               if (creatingReact) {
