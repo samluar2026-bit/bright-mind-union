@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -104,6 +104,10 @@ export function ChatPage() {
   const stickRef = useRef(true);
   const fileRef = useRef<HTMLInputElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
+  const typedOverlayRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (typedOverlayRef.current && taRef.current) typedOverlayRef.current.scrollTop = taRef.current.scrollTop;
+  }, [input]);
 
   const convos = useQuery({
     queryKey: ["conversations", user?.id],
@@ -549,6 +553,7 @@ export function ChatPage() {
               <div className="relative min-w-0 flex-1">
                 <div
                   key={input}
+                  ref={typedOverlayRef}
                   aria-hidden="true"
                   className="bright-typed-text pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words px-1 py-2.5 text-base leading-6 text-foreground md:text-sm md:leading-5"
                 >
