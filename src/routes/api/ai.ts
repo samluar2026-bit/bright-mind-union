@@ -694,6 +694,42 @@ export const Route = createFileRoute("/api/ai")({
                 }
                 const created = deliveredRealImage || deliveredIllustration;
                 emit({ type: "step", id: "visual-tool", kind: "image_create", label: deliveredRealImage ? "Bright Imagen" : deliveredIllustration ? "Bright Ilustración" : "No se pudo crear la imagen", state: created ? "ok" : "fail" });
+                if (created && !request.signal.aborted) {
+                  try {
+                    const caption = await runEngine({
+                      apiKey,
+                      chain,
+                      messages: [
+                        {
+                          role: "system",
+                          content: "Eres Bright. Acabas de entregar una imagen o ilustración solicitada por el usuario. Escribe ahora un mensaje breve y natural que acompañe la imagen y explique qué representa o qué pidió el usuario que se mostrara. Usa el contexto reciente para mantener el mismo tono, idioma y nivel de informalidad que la conversación; si la persona habla de forma casual y peruana, puedes usar expresiones naturales como 'Hola pe', sin forzarlas ni repetirlas siempre. Puedes usar emojis si encajan con el tono, pero no son obligatorios. No uses una plantilla fija, no describas detalles visuales que no puedas confirmar, no menciones procesos internos ni proveedores y no afirmes que verificaste la imagen. Devuelve únicamente el mensaje final, en una o dos frases."
+                        },
+                        ...history.slice(-8),
+                        {
+                          role: "user",
+                          content: `Petición de imagen: ${question.slice(0, 2500)}. Tipo entregado: ${deliveredRealImage ? "imagen generada" : "ilustración SVG"}. Acompaña la imagen con una descripción breve y natural, siguiendo el tono de la conversación.`,
+                        },
+                      ],
+                      temperature: 0.75,
+                      search: false,
+                      maxTokens: 180,
+                      effort: "low",
+                      signal: request.signal,
+                      emit: () => {},
+                    });
+                    const captionText = caption.ok ? caption.text.trim().replace(/^["“]|["”]$/g, "") : "";
+                    if (captionText) {
+                      emit({ type: "delta", text: captionText + "\\n\\n" });
+                      extraUsage = {
+                        in: extraUsage.in + (caption.usage?.in ?? 0),
+                        out: extraUsage.out + (caption.usage?.out ?? 0),
+                      };
+                    }
+                  } catch (captionError) {
+                    if (request.signal.aborted) return;
+                    console.error("image caption error", captionError instanceof Error ? captionError.message : "unknown");
+                  }
+                }
               }
               if (creatingReact) {
                 let sourceText = result.text || reactBufferedText;
