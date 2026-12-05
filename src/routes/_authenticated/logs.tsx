@@ -133,7 +133,9 @@ function ErrorCard({ log }: { log: ClientErrorLog }) {
           {Number.isNaN(date.getTime()) ? log.timestamp : date.toLocaleString("es-PE")}
         </span>
       </div>
-      <p className="mt-3 break-words text-sm">{log.message}</p>
+      {log.operation && <p className="mt-3 text-xs font-medium text-foreground">Operación: {log.operation}</p>}
+      <p className={`break-words text-sm ${log.operation ? "mt-1" : "mt-3"}`}>{log.message}</p>
+      {log.code && <p className="mt-2 text-xs text-muted-foreground">Código: <span className="font-mono">{log.code}</span></p>}
       {log.reason && (
         <div className="mt-3 rounded-lg bg-muted/60 p-3">
           <p className="text-xs font-semibold text-foreground">Motivo probable</p>
