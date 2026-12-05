@@ -126,13 +126,17 @@ export async function deleteSmartMemory(userId: string, id: string): Promise<voi
 }
 
 export async function deleteAllSmartMemories(userId: string): Promise<void> {
-  const snapshot = await getSmartMemorySnapshot(userId);
-  if (!snapshot.memories.length) return;
   const db = await openDatabase();
   const tx = db.transaction("memories", "readwrite");
   const done = transactionDone(tx);
   const store = tx.objectStore("memories");
-  for (const item of snapshot.memories) store.delete(item.id);
+  const cursorRequest = store.index("byUserId").openKeyCursor(IDBKeyRange.only(userId));
+  cursorRequest.onsuccess = () => {
+    const cursor = cursorRequest.result;
+    if (!cursor) return;
+    store.delete(cursor.primaryKey);
+    cursor.continue();
+  };
   await done;
   notifyChanged(userId);
 }
