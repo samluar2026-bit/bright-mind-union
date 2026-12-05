@@ -277,7 +277,8 @@ export const Route = createFileRoute("/api/ai")({
               const { decideMedia, searchImages } = await import("@/lib/server/chat-media.server");
               const ctx = await import("@/lib/server/context.server");
 
-              // Real web reading for URLs in the request (treated like attached documents)
+              // Real web reading for URLs in the request (treated like attached documents).
+              // Do not emit a fabricated preliminary reasoning message before web operations.
               const urls =
                 body.mode === "tool"
                   ? tool?.kind === "url" && body.tool?.values["url"]
