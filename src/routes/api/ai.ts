@@ -383,7 +383,9 @@ export const Route = createFileRoute("/api/ai")({
               let editingReactRequest = false;
               if (creatingReact) systemText += "\n" + REACT_WEB_INSTRUCTIONS;
               let videoAnalysisSelected = false;
-              let creatingMusic = false;\n              let creatingVideo = false;\n              let videoBufferedText = "";
+              let creatingMusic = false;
+              let creatingVideo = false;
+              let videoBufferedText = "";
               let creatingMessageForm = false;
               let messageFormBufferedText = "";
               let musicAfterUpdates: string[] = [];
