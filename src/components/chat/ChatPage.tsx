@@ -942,24 +942,7 @@ function ChatSettings({ prefs, setPrefs }: { prefs: ReturnType<typeof usePrefs>[
     setEnabled: updateMemoryEnabled,
     deleteMemory,
     deleteAll,
-  } = useSmartMemory(user?.id);
-
-  return () => { active = false; };
-  }, []);
-
-  const updateMemory = async (method: "PATCH" | "DELETE", body: unknown) => {
-    setMemorySaving(true);
-    setMemoryError("");
-    try {
-      const data = await memoryRequest(method, body);
-      setMemoryEnabled(data.enabled);
-      setMemories(data.memories);
-    } catch (error) {
-      setMemoryError(error instanceof Error ? error.message : "No se pudo actualizar la memoria.");
-    } finally {
-      setMemorySaving(false);
-    }
-  };
+  } = useSmartMemory(user?.is_anonymous ? undefined : user?.id);
 
   return (
     <Popover>
