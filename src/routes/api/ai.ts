@@ -631,6 +631,7 @@ export const Route = createFileRoute("/api/ai")({
                 emit({ type: "step", id: "video-analysis", kind: "video", label: "Análisis de vídeo con Qwen Vision", state: result.ok ? "ok" : "fail" });
               }
               if (creatingImage) {
+                let deliveryImageBlock = "";
                 let deliveredRealImage = false;
                 if (usage.images_month < plan.monthly_images && process.env["LOVABLE_API_KEY"]) {
                   try {
@@ -642,7 +643,7 @@ export const Route = createFileRoute("/api/ai")({
                       const encoded = payload.data?.[0]?.b64_json;
                       if (encoded) {
                         const imageDataUrl = `data:image/png;base64,${encoded}`;
-                        emit({ type: "delta", text: "```bright-image\n" + imageDataUrl + "\n```\n\n" });
+                        deliveryImageBlock = "```bright-image\n" + imageDataUrl + "\n```";
                         deliveredRealImage = true;
                         await recordUsage({ user_id: userId, kind: "image", provider: "lovable-ai", model: imageSettings.model, status: "ok" });
                       } else if (payload.data?.[0]?.url) {
@@ -650,7 +651,7 @@ export const Route = createFileRoute("/api/ai")({
                         if (remote.ok) {
                           const mime = remote.headers.get("Content-Type")?.startsWith("image/") ? remote.headers.get("Content-Type")! : "image/png";
                           const encodedUrl = `data:${mime};base64,${Buffer.from(await remote.arrayBuffer()).toString("base64")}`;
-                          emit({ type: "delta", text: "```bright-image\n" + encodedUrl + "\n```\n\n" });
+                          deliveryImageBlock = "```bright-image\n" + encodedUrl + "\n```";
                           deliveredRealImage = true;
                           await recordUsage({ user_id: userId, kind: "image", provider: "lovable-ai", model: imageSettings.model, status: "ok" });
                         }
@@ -684,7 +685,7 @@ export const Route = createFileRoute("/api/ai")({
                     const fallbackText = fallback.ok ? fallback.text : "";
                     const svgBlock = fallbackText.match(/```bright-image\s*([\s\S]*?<svg[\s\S]*?<\/svg>[\s\S]*?)```/i);
                     if (svgBlock) {
-                      emit({ type: "delta", text: "```bright-image\n" + svgBlock[1].trim() + "\n```\n\n" });
+                      deliveryImageBlock = "```bright-image\n" + svgBlock[1].trim() + "\n```
                       deliveredIllustration = true;
                     }
                   } catch (fallbackError) {
@@ -695,6 +696,7 @@ export const Route = createFileRoute("/api/ai")({
                 const created = deliveredRealImage || deliveredIllustration;
                 emit({ type: "step", id: "visual-tool", kind: "image_create", label: deliveredRealImage ? "Bright Imagen" : deliveredIllustration ? "Bright Ilustración" : "No se pudo crear la imagen", state: created ? "ok" : "fail" });
                 if (created && !request.signal.aborted) {
+                  let captionText = "";
                   try {
                     const caption = await runEngine({
                       apiKey,
@@ -702,12 +704,12 @@ export const Route = createFileRoute("/api/ai")({
                       messages: [
                         {
                           role: "system",
-                          content: "Eres Bright. Acabas de entregar una imagen o ilustración solicitada por el usuario. Escribe ahora un mensaje breve y natural que acompañe la imagen y explique qué representa o qué pidió el usuario que se mostrara. Usa el contexto reciente para mantener el mismo tono, idioma y nivel de informalidad que la conversación; si la persona habla de forma casual y peruana, puedes usar expresiones naturales como 'Hola pe', sin forzarlas ni repetirlas siempre. Puedes usar emojis si encajan con el tono, pero no son obligatorios. No uses una plantilla fija, no describas detalles visuales que no puedas confirmar, no menciones procesos internos ni proveedores y no afirmes que verificaste la imagen. Devuelve únicamente el mensaje final, en una o dos frases."
+                          content: "Eres Bright. Redacta el único mensaje de entrega que aparecerá inmediatamente ANTES de la imagen generada. Explica brevemente qué representa o qué pidió el usuario. Mantén el idioma, tono y nivel de informalidad de la conversación; si el usuario habla casualmente y con expresiones peruanas, puedes usar una expresión natural como 'Hola pe', pero no la fuerces ni la repitas siempre. Usa emojis si encajan. No uses plantillas fijas, no describas detalles visuales que no puedas confirmar, no menciones procesos internos ni proveedores. Devuelve solo una o dos frases."
                         },
                         ...history.slice(-8),
                         {
                           role: "user",
-                          content: `Petición de imagen: ${question.slice(0, 2500)}. Tipo entregado: ${deliveredRealImage ? "imagen generada" : "ilustración SVG"}. Acompaña la imagen con una descripción breve y natural, siguiendo el tono de la conversación.`,
+                          content: `Petición de imagen: ${question.slice(0, 2500)}. Tipo: ${deliveredRealImage ? "imagen generada" : "ilustración SVG"}. Escribe el mensaje breve que acompañará la entrega.`,
                         },
                       ],
                       temperature: 0.75,
@@ -717,18 +719,18 @@ export const Route = createFileRoute("/api/ai")({
                       signal: request.signal,
                       emit: () => {},
                     });
-                    const captionText = caption.ok ? caption.text.trim().replace(/^["“]|["”]$/g, "") : "";
-                    if (captionText) {
-                      emit({ type: "delta", text: captionText + "\\n\\n" });
-                      extraUsage = {
-                        in: extraUsage.in + (caption.usage?.in ?? 0),
-                        out: extraUsage.out + (caption.usage?.out ?? 0),
-                      };
-                    }
+                    captionText = caption.ok ? caption.text.trim().replace(/^["“]|["”]$/g, "") : "";
+                    extraUsage = {
+                      in: extraUsage.in + (caption.usage?.in ?? 0),
+                      out: extraUsage.out + (caption.usage?.out ?? 0),
+                    };
                   } catch (captionError) {
                     if (request.signal.aborted) return;
                     console.error("image caption error", captionError instanceof Error ? captionError.message : "unknown");
                   }
+                  if (request.signal.aborted) return;
+                  if (captionText) emit({ type: "delta", text: captionText + "\\n\\n" });
+                  if (deliveryImageBlock) emit({ type: "delta", text: deliveryImageBlock + "\\n\\n" });
                 }
               }
               if (creatingReact) {
