@@ -286,6 +286,14 @@ export const Route = createFileRoute("/api/ai")({
                   : extractUrls(lastUser?.content ?? "");
               const sources: { title: string; url: string; id?: string; imageUrl?: string; originalImageUrl?: string; license?: string; storagePath?: string }[] = [];
               const docs: { name: string; text: string }[] = [];
+              if (!body.resumePartial && (urls.length > 0 || search)) {
+                const intro = urls.length > 0 && search
+                  ? "Voy a leer los enlaces y consultar la web para responderte."
+                  : urls.length > 0
+                    ? "Voy a leer las páginas que compartiste."
+                    : "Voy a buscar información en la web para responderte.";
+                emit({ type: "reasoning", text: intro + "\n" });
+              }
               for (const u of urls) {
                 if (!body.resumePartial) emit({ type: "status", state: "reading", detail: u });
                 const stepId = `read-${u}`;
