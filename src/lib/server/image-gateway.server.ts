@@ -1,6 +1,7 @@
 export const imageSettings = {
   baseURL: "https://ai.gateway.lovable.dev",
   model: "openai/gpt-image-2",
+  editModel: "openai/gpt-image-2.5-sunburst",
 };
 
 function lovableImageHeaders(): HeadersInit {
@@ -30,7 +31,7 @@ export async function editImage(prompt: string, imageDataUrl: string, signal?: A
     method: "POST",
     headers: lovableImageHeaders(),
     body: JSON.stringify({
-      model: imageSettings.model,
+      model: imageSettings.editModel,
       images: [{ image_url: imageDataUrl }],
       prompt,
       output_format: "png",
