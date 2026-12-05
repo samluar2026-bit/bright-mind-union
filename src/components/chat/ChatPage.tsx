@@ -997,7 +997,7 @@ function ChatSettings({ prefs, setPrefs }: { prefs: ReturnType<typeof usePrefs>[
             <p className="text-[11px] text-muted-foreground">{memoryLoading ? "Comprobando memoria…" : memoryEnabled ? "Bright puede usar tus recuerdos." : "Permite que Bright recuerde detalles útiles."}</p>
           </div>
           {memoryLoading ? <Loader2 className="h-5 w-5 animate-spin text-primary" /> : (
-            <Switch id="chat-memory" checked={memoryEnabled} disabled={memorySaving} onCheckedChange={(value) => void updateMemoryEnabled(value)} />
+            <Switch id="chat-memory" checked={memoryEnabled} disabled={memorySaving || !user || user.is_anonymous === true} onCheckedChange={(value) => void updateMemoryEnabled(value)} />
           )}
         </div>
         <Button variant="ghost" size="sm" className="w-full justify-start" onClick={() => setMemoryOpen(true)}>Administrar recuerdos ({memories.length})</Button>
