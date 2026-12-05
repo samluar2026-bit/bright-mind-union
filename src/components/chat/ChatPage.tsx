@@ -933,6 +933,7 @@ function IconBtn({ label, onClick, children }: { label: string; onClick: () => v
 function ChatSettings({ prefs, setPrefs }: { prefs: ReturnType<typeof usePrefs>[0]; setPrefs: ReturnType<typeof usePrefs>[1] }) {
   const [memoryOpen, setMemoryOpen] = useState(false);
   const { user } = useAuth();
+  const memoryUserId = user && !(user as { is_anonymous?: boolean }).is_anonymous ? user.id : undefined;
   const {
     enabled: memoryEnabled,
     memories,
@@ -942,7 +943,7 @@ function ChatSettings({ prefs, setPrefs }: { prefs: ReturnType<typeof usePrefs>[
     setEnabled: updateMemoryEnabled,
     deleteMemory,
     deleteAll,
-  } = useSmartMemory(user?.is_anonymous ? undefined : user?.id);
+  } = useSmartMemory(memoryUserId);
 
   return (
     <Popover>
@@ -997,7 +998,7 @@ function ChatSettings({ prefs, setPrefs }: { prefs: ReturnType<typeof usePrefs>[
             <p className="text-[11px] text-muted-foreground">{memoryLoading ? "Comprobando memoria…" : memoryEnabled ? "Bright puede usar tus recuerdos." : "Permite que Bright recuerde detalles útiles."}</p>
           </div>
           {memoryLoading ? <Loader2 className="h-5 w-5 animate-spin text-primary" /> : (
-            <Switch id="chat-memory" checked={memoryEnabled} disabled={memorySaving || !user || user.is_anonymous === true} onCheckedChange={(value) => void updateMemoryEnabled(value)} />
+            <Switch id="chat-memory" checked={memoryEnabled} disabled={memorySaving || !memoryUserId} onCheckedChange={(value) => void updateMemoryEnabled(value)} />
           )}
         </div>
         <Button variant="ghost" size="sm" className="w-full justify-start" onClick={() => setMemoryOpen(true)}>Administrar recuerdos ({memories.length})</Button>
