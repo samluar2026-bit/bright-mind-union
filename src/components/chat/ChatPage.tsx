@@ -95,11 +95,13 @@ export function ChatPage() {
   const [reading, setReading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [quotaWarning, setQuotaWarning] = useState(false);
+  const [geminiFallbackNotice, setGeminiFallbackNotice] = useState(false);
   const [sideOpen, setSideOpen] = useState(false);
   const [callOpen, setCallOpen] = useState(false);
   const [notFound, setNotFound] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  const geminiFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const ownThreadRef = useRef<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
@@ -172,6 +174,9 @@ export function ChatPage() {
   }, [msgs]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
+  useEffect(() => () => {
+    if (geminiFallbackTimerRef.current) clearTimeout(geminiFallbackTimerRef.current);
+  }, []);
 
   const patchMsg = (id: string, p: Partial<ChatMsg> | ((m: ChatMsg) => Partial<ChatMsg>)) =>
     setMsgs((list) => list.map((m) => (m.id === id ? { ...m, ...(typeof p === "function" ? p(m) : p) } : m)));
@@ -234,6 +239,21 @@ export function ChatPage() {
             onStatus: (s, info) => patchMsg(tempId, { status: s, statusDetail: info?.detail }),
             onModel: (mo) => patchMsg(tempId, { model: mo }),
             onQuotaWarning: () => setQuotaWarning(true),
+            onProviderFallback: () => {
+              setGeminiFallbackNotice(true);
+              if (geminiFallbackTimerRef.current) clearTimeout(geminiFallbackTimerRef.current);
+              geminiFallbackTimerRef.current = setTimeout(() => setGeminiFallbackNotice(false), 10_000);
+            },
+            onReset: () => {
+              streamed = "";
+              music = undefined;
+              model = undefined;
+              sources = [];
+              reasoning = "";
+              steps = [];
+              thoughtMs = null;
+              patchMsg(tempId, { content: "", music: undefined, model: null, sources: [], reasoning: "", steps: [], thoughtMs: null, error: undefined });
+            },
             onSources: (s) => patchMsg(tempId, { sources: s }),
             onReasoning: (r) => {
               reasoning += r;
@@ -470,6 +490,16 @@ export function ChatPage() {
           <div role="status" aria-live="polite" className="flex shrink-0 items-start gap-3 border-b border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/70 dark:bg-red-950/50 dark:text-red-200">
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
             <p className="min-w-0">¡Oh! Nuestros usuarios reportaron que POWERFUL AI podría estar sin cuota. Las respuestas podrían fallar, mostrar errores, no funcionar o tardar más de lo habitual.</p>
+          </div>
+        )}
+        {geminiFallbackNotice && (
+          <div role="alert" aria-live="assertive" className="flex shrink-0 items-start gap-3 border-b border-red-800 bg-red-600 px-4 py-3 text-sm text-white shadow-sm">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">¡Oh! POWERFUL AI se ha conectado a Gemini</p>
+              <p className="mt-0.5 text-red-50">Algunas herramientas podrían no estar disponibles. Si una respuesta necesita búsqueda web, Bright te avisará cuando no pueda verificarla y no presentará resultados inventados.</p>
+            </div>
+            <span className="shrink-0 rounded-md border border-white/30 px-2 py-1 text-xs font-semibold">Código 203</span>
           </div>
         )}
 

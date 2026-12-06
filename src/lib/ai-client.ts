@@ -27,6 +27,8 @@ export type AiHandlers = {
   onSources?: (s: Source[]) => void;
   onStep?: (s: Step) => void;
   onQuotaWarning?: (provider: string) => void;
+  onProviderFallback?: (provider: string, code: string) => void;
+  onReset?: () => void;
 };
 
 export class AiError extends Error {
@@ -54,6 +56,7 @@ export async function streamAi(req: AiRequest, h: AiHandlers, signal: AbortSigna
   let sources: Source[] = [];
   let attempt = 0;
   let resumeReact = false;
+  let providerFallbackNotified = false;
   const activeSteps = new Map<string, { kind: Step["kind"]; label: string; startedAt: number; timer: ReturnType<typeof setTimeout> }>();
   const STEP_STALL_MS = 120_000;
   const finishActiveSteps = (reason: string, state: "fail" | "warning" = "fail") => {
@@ -153,6 +156,28 @@ export async function streamAi(req: AiRequest, h: AiHandlers, signal: AbortSigna
             continue;
           }
           switch (ev["type"]) {
+            case "provider_fallback":
+              if (!providerFallbackNotified) {
+                providerFallbackNotified = true;
+                const provider = String(ev["provider"] ?? "Gemini");
+                const code = String(ev["code"] ?? "203");
+                recordAiOperationDiagnostic({
+                  operation: "Cambio al proveedor de respaldo",
+                  state: "warning",
+                  reason: "Groq no pudo completar esta solicitud y Bright cambió a Gemini. Algunas herramientas, incluida la búsqueda web, pueden no estar disponibles.",
+                  code,
+                });
+                h.onProviderFallback?.(provider, code);
+              }
+              break;
+            case "reset":
+              text = "";
+              model = undefined;
+              sources = [];
+              resumeReact = false;
+              finishActiveSteps("La respuesta se reinició al detectar que Gemini no puede realizar la búsqueda web solicitada.", "warning");
+              h.onReset?.();
+              break;
             case "delta":
               text += ev["text"];
               h.onDelta(ev["text"]);
