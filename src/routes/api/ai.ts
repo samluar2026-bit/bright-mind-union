@@ -552,6 +552,7 @@ export const Route = createFileRoute("/api/ai")({
               const partialTokens = body.resumePartial ? ctx.estimateTokens(body.resumePartial.slice(-6000)) + 80 : 0;
               let extraUsage = mediaUsage;
               let result: Awaited<ReturnType<typeof runEngine>> | undefined;
+              let activeMessages: GM[] = [];
 
               for (let attempt = 0; attempt < 4; attempt++) {
                 const budget = ctx.inputBudget(creatingReact ? "react" : "default");
@@ -591,6 +592,7 @@ export const Route = createFileRoute("/api/ai")({
                   ...(existingReactCode ? [{ role: "assistant" as const, content: `Código React completo de la versión anterior (fuente obligatoria para editar; no lo reemplaces por una reconstrucción):\n\x60\x60\x60bright-react\n${existingReactCode}\n\x60\x60\x60` }] : []),
                   { role: "user", content: images.length ? [{ type: "text", text }, ...images.map((url) => ({ type: "image_url" as const, image_url: { url } }))] : text },
                 ];
+                activeMessages = messages;
 
                 result = await runEngine({
                   apiKey,
@@ -624,6 +626,34 @@ export const Route = createFileRoute("/api/ai")({
                 emit({ type: "status", state: "generating" });
               }
               if (!result) return;
+              if (result.error === "gemini_search_unavailable" && !request.signal.aborted) {
+                emit({ type: "reset", code: "203" });
+                sources.length = 0;
+                const fallbackMessages: GM[] = activeMessages.map((message, index) => {
+                  if (index === 0 && message.role === "system" && typeof message.content === "string") {
+                    return {
+                      ...message,
+                      content: `${message.content}\n\nEl proveedor de respaldo activo es Gemini y esta respuesta no dispone de búsqueda web. Si la solicitud necesita información externa o actual, no respondas como si hubieras investigado: explica brevemente que no puedes comprobarla ahora. Mantén el idioma, el tono y el nivel de cercanía de la conversación. Redacta una respuesta natural y original, con emojis solo si encajan. No uses una plantilla fija ni incluyas ejemplos. No inventes fuentes, enlaces ni resultados.`,
+                    };
+                  }
+                  return message;
+                });
+                fallbackMessages.push({ role: "user", content: "Redacta únicamente una explicación breve y natural de que no puedes realizar la búsqueda web solicitada en este momento. No contestes la consulta factual como si la hubieras verificado." });
+                const explanation = await runEngine({
+                  apiKey,
+                  chain: [],
+                  messages: fallbackMessages,
+                  temperature: Math.max(0.5, body.temperature),
+                  search: false,
+                  maxTokens: 220,
+                  effort: "low",
+                  allowGeminiFallback: true,
+                  notifyProviderFallback: false,
+                  signal: request.signal,
+                  emit,
+                });
+                result = explanation.ok ? explanation : { ...explanation, error: `203:${explanation.error ?? "No se pudo generar el aviso de búsqueda."}` };
+              }
               if (creatingVideo) {
                 if (result.error === "paused") {
                   const failure = "Los modelos disponibles no completaron la generación antes de agotarse el tiempo de espera.";
@@ -1104,13 +1134,13 @@ export const Route = createFileRoute("/api/ai")({
                     emit({ type: "memory_diagnostic", code: "MEMORY_EXTRACTION_FAILED", message: "No se pudieron extraer nuevos recuerdos en esta respuesta." });
                   }
                 }
-                await recordUsage({ user_id: userId, kind, provider: "groq", model: result.model, tool_slug: tool?.slug ?? null, tokens_in: result.usage?.in ?? 0, tokens_out: result.usage?.out ?? 0 });
+                await recordUsage({ user_id: userId, kind, provider: result.model?.startsWith("gemini-") ? "gemini" : "groq", model: result.model, tool_slug: tool?.slug ?? null, tokens_in: result.usage?.in ?? 0, tokens_out: result.usage?.out ?? 0 });
               } else if (result.error && result.error !== "paused" && result.error !== "aborted") {
                 if (!creatingMusic && !creatingVideo) {
                   const [code, ...rest] = result.error.split(":");
                   emit({ type: "error", code, message: rest.join(":") || "No se pudo completar la respuesta." });
                 }
-                await recordUsage({ user_id: userId, kind, provider: "groq", model: chain[0], tool_slug: tool?.slug ?? null, status: "error", error: result.error.slice(0, 500) });
+                await recordUsage({ user_id: userId, kind, provider: result.model?.startsWith("gemini-") ? "gemini" : "groq", model: result.model ?? chain[0], tool_slug: tool?.slug ?? null, status: "error", error: result.error.slice(0, 500) });
               }
             } catch (e) {
               streamErrored = true;
