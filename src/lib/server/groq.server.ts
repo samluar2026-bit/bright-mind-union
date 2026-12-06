@@ -23,7 +23,8 @@ export type EngineEvent =
   | { type: "done"; model: string; usage: { in: number; out: number } }
   | { type: "paused"; retryIn: number; partialLength: number }
   | { type: "error"; code: string; message: string }
-  | { type: "quota_warning"; provider: string };
+  | { type: "quota_warning"; provider: string }
+  | { type: "provider_fallback"; provider: "Gemini"; code: "203" };
 
 const cooldown = new Map<string, number>();
 /** Tokens-per-minute limit reported by Groq for this key (updated from every response). */
@@ -118,6 +119,7 @@ export async function runEngine(opts: {
   maxTokens?: number;
   effort?: "low" | "medium";
   allowGeminiFallback?: boolean;
+  notifyProviderFallback?: boolean;
 }): Promise<{ ok: boolean; model?: string; usage?: { in: number; out: number }; text: string; error?: string; limit?: number; requested?: number }> {
   const { apiKey, messages, temperature, search, signal, emit } = opts;
   let partial = opts.partial ?? "";
@@ -133,6 +135,7 @@ export async function runEngine(opts: {
   let lastFatal = "";
   const maxTokens = opts.maxTokens ?? 8192;
   const effort = opts.effort ?? "medium";
+  let fallbackNotified = false;
 
   while (!signal.aborted) {
     let transient = false;
@@ -151,6 +154,14 @@ export async function runEngine(opts: {
             { role: "user", content: "[Sistema] Tu respuesta anterior se interrumpió. Continúa exactamente desde el último carácter escrito, sin repetir nada, sin saludar y sin comentar la interrupción." },
           ]
         : messages;
+
+      if (isGemini(model)) {
+        if (!fallbackNotified && opts.notifyProviderFallback !== false) {
+          emit({ type: "provider_fallback", provider: "Gemini", code: "203" });
+          fallbackNotified = true;
+        }
+        if (search) return { ok: false, model, text: "", error: "gemini_search_unavailable" };
+      }
 
       emit({ type: "status", state: search && model.startsWith("openai/gpt-oss") ? "searching" : "generating", model });
 
