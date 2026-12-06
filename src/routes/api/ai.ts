@@ -285,7 +285,7 @@ export const Route = createFileRoute("/api/ai")({
           ...(tool
             ? []
             : [
-                `Habla en tono cercano, informal y amigable, con expresiones peruanas casuales y naturales (por ejemplo: "Hola pe, ¿qué tal? Vamos a empezar tranquilo, mira…", "de una", "chévere"). No exageres la jerga y mantén la información precisa y seria.`,
+                `Habla en tono cercano, informal y amigable. Adapta de forma natural el nivel de informalidad, las expresiones y los emojis al idioma y al tono de la conversación. No fuerces muletillas ni repitas frases; mantén la información precisa y seria.`,
               ]),
           `Fecha y hora actual (UTC): ${now.toISOString()}. Estamos en el año ${now.getUTCFullYear()}.`,
           `Nunca inventes datos, cifras, fuentes, enlaces ni resultados de búsqueda. Si no sabes algo o no tienes datos actualizados, dilo con claridad.`,
