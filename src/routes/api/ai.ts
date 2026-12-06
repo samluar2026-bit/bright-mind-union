@@ -869,8 +869,9 @@ export const Route = createFileRoute("/api/ai")({
                     }));
                     const fallbackText = fallback.ok ? fallback.text : "";
                     const svgBlock = fallbackText.match(/```bright-image\s*([\s\S]*?<svg[\s\S]*?<\/svg>[\s\S]*?)```/i);
-                    if (svgBlock) {
-                      deliveryImageBlock = "```bright-image\n" + svgBlock[1].trim() + "\n```";
+                    const svg = svgBlock?.[1]?.trim();
+                    if (svg) {
+                      deliveryImageBlock = "```bright-image\n" + svg + "\n```";
                       deliveredIllustration = true;
                     }
                   } catch (fallbackError) {

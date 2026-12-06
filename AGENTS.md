@@ -35,6 +35,6 @@ use the editor.
 - Voice calls own their recorder, cancellation and short in-memory history separately from chat; this avoids publishing voice transcripts and leaking microphone capture across screens.
 - Call responses reuse the authenticated Groq endpoint and speak with browser speech synthesis; this avoids an additional paid voice provider and preserves quota fallback.
 - Gemini (GEMINI_API_KEY, OpenAI-compatible endpoint) is appended silently after all Groq models in `runEngine`; it gets the identical prompt so the persona never changes, and exhaustion keeps the same wait/resume flow.
-- Guest access is a public text-only trial using a CSRF-protected server function; predefined SVG avatars partition browser-local conversation history, never authentication or permissions. Read storage after hydration and never create anonymous auth accounts or access account data, paid tools or protected routes, so guests remain isolated without needing an account.
+- Guest access uses real Supabase anonymous accounts and the same authenticated `ChatPage` at `/chat`; conversations and messages persist under that anonymous user with the normal Free plan rules. Do not reintroduce the retired public text-only trial or browser-local avatar profiles. Smart memory remains unavailable to anonymous users by explicit project decision.
 
 - tsconfig keeps exactOptionalPropertyTypes and noPropertyAccessFromIndexSignature off; existing chat/AI/music code relies on loose optional and index access, and the strict flags blocked the build.

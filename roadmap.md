@@ -11,7 +11,7 @@
 - [ ] Fase 9: seguridad, pruebas
 
 ## Estado
-- [ ] Modo invitado: elegir un icono antes de entrar y conservar varias conversaciones por icono en este navegador; verificar envío y recuperación.
+- [x] Modo invitado real: cuenta anónima de Cloud, acceso al `/chat` original y conversaciones guardadas; entrada, respuesta y recuperación tras recargar verificadas.
 - [ ] Corregir y verificar fotos de Wikimedia con búsqueda web apagada.
 - [ ] Añadir llamada de voz: micrófono, Groq y respuesta hablada sin transcripción visible.
 - [x] Conectar rescate Gemini (respaldo silencioso tras Groq).

@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { LovableMark } from "@lovable.dev/cloud-auth-js/react";
-import { Bot, Loader2, MailCheck } from "lucide-react";
+import { Bot, Loader2, MailCheck, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { signInAsGuest } from "@/lib/guest-auth";
 import { lovable } from "@/integrations/lovable/index";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
@@ -44,6 +45,7 @@ function AuthPage() {
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [guestBusy, setGuestBusy] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
   const [isLinux, setIsLinux] = useState(false);
 
@@ -90,6 +92,18 @@ function AuthPage() {
     }
   };
 
+  const guest = async () => {
+    setGuestBusy(true);
+    try {
+      await signInAsGuest();
+      navigate({ to: "/chat", replace: true });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo entrar como invitado. Inténtalo de nuevo.");
+    } finally {
+      setGuestBusy(false);
+    }
+  };
+
   const oauth = async (provider: "google" | "lovable") => {
     if (search.redirect) sessionStorage.setItem("pai-after-login", search.redirect);
     const result = await lovable.auth.signInWithOAuth(provider, { redirect_uri: window.location.origin + "/auth" });
@@ -132,6 +146,10 @@ function AuthPage() {
                 <Button type="button" variant="outline" className="h-11 w-full" onClick={() => oauth("lovable")}>
                   <LovableMark /> Continuar con Lovable
                 </Button>
+                <Button type="button" variant="ghost" className="h-11 w-full" onClick={guest} disabled={busy || guestBusy}>
+                  {guestBusy ? <Loader2 className="animate-spin" /> : <UserRound />} Continuar como invitado
+                </Button>
+                <p className="text-center text-xs text-muted-foreground">Entra al chat original sin correo. Tus conversaciones quedan guardadas.</p>
                 <div className="my-3 flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border" />o con tu correo<span className="h-px flex-1 bg-border" /></div>
               </div>
             )}
