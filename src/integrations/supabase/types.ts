@@ -571,6 +571,43 @@ export type Database = {
         }
         Relationships: []
       }
+      test_bot_sessions: {
+        Row: {
+          created_at: string
+          credits_remaining: number
+          input_tokens: number
+          instructions: string
+          last_model: string | null
+          last_seen_at: string
+          output_tokens: number
+          purpose: string
+          session_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          credits_remaining?: number
+          input_tokens?: number
+          instructions?: string
+          last_model?: string | null
+          last_seen_at?: string
+          output_tokens?: number
+          purpose?: string
+          session_id: string
+        }
+        Update: {
+          created_at?: string
+          credits_remaining?: number
+          input_tokens?: number
+          instructions?: string
+          last_model?: string | null
+          last_seen_at?: string
+          output_tokens?: number
+          purpose?: string
+          session_id?: string
+        }
+        Relationships: []
+      }
       tool_runs: {
         Row: {
           created_at: string
@@ -664,6 +701,47 @@ export type Database = {
         }
         Relationships: []
       }
+      user_memories: {
+        Row: {
+          content: string
+          created_at: string
+          id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          content: string
+          created_at?: string
+          id?: string
+          user_id: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      user_memory_settings: {
+        Row: {
+          enabled: boolean
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          enabled?: boolean
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          enabled?: boolean
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           created_at: string
@@ -694,6 +772,16 @@ export type Database = {
       admin_exists: { Args: Record<PropertyKey, never>; Returns: boolean }
       admin_stats: { Args: Record<PropertyKey, never>; Returns: Json }
       claim_first_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      consume_test_bot_credits: {
+        Args: {
+          p_amount: number
+          p_input_tokens: number
+          p_model: string
+          p_output_tokens: number
+          p_session_id: string
+        }
+        Returns: number
+      }
       current_plan_id: { Args: { _user_id: string }; Returns: string }
       has_role: {
         Args: {

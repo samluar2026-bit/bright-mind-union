@@ -11,6 +11,7 @@
 - [ ] Fase 9: seguridad, pruebas
 
 ## Estado
+- [ ] Memoria inteligente conectada a Lovable Cloud: activación, recuerdos automáticos, contexto de IA y borrado por cuenta.
 - [x] Modo invitado real: cuenta anónima de Cloud, acceso al `/chat` original y conversaciones guardadas; entrada, respuesta y recuperación tras recargar verificadas.
 - [ ] Corregir y verificar fotos de Wikimedia con búsqueda web apagada.
 - [ ] Añadir llamada de voz: micrófono, Groq y respuesta hablada sin transcripción visible.

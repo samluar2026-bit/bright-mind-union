@@ -29,14 +29,14 @@ export function useSmartMemory(userId?: string) {
       setMemories(snapshot.memories);
       setError("");
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : "No se pudo abrir el almacenamiento local.";
-      setError("No se pudo acceder a la memoria local de este navegador.");
+      const message = cause instanceof Error ? cause.message : "No se pudo leer la memoria en Cloud.";
+      setError("No se pudo cargar tu memoria desde Lovable Cloud.");
       recordClientMemoryDiagnostic({
-        operation: "Cargar memoria local",
+        operation: "Cargar memoria de Cloud",
         level: "error",
         message,
-        reason: "IndexedDB no pudo abrirse o leer sus datos. Comprueba el almacenamiento del navegador.",
-        code: "INDEXEDDB_READ_FAILED",
+        reason: "Cloud no pudo leer el ajuste o los recuerdos de esta cuenta.",
+        code: "CLOUD_MEMORY_READ_FAILED",
       });
     } finally {
       setLoading(false);
@@ -63,18 +63,18 @@ export function useSmartMemory(userId?: string) {
       recordClientMemoryDiagnostic({
         operation,
         level: "info",
-        message: operation + " correctamente en IndexedDB.",
-        code: "INDEXEDDB_WRITE_OK",
+        message: operation + " correctamente en Lovable Cloud.",
+        code: "CLOUD_MEMORY_WRITE_OK",
       });
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : "Error desconocido de IndexedDB.";
-      setError("No se pudo guardar el cambio en la memoria local.");
+      const message = cause instanceof Error ? cause.message : "Error desconocido de Cloud.";
+      setError("No se pudo guardar el cambio en Lovable Cloud.");
       recordClientMemoryDiagnostic({
         operation,
         level: "error",
         message,
-        reason: "IndexedDB rechazó la operación local. Los recuerdos no se sincronizan con otros dispositivos.",
-        code: "INDEXEDDB_WRITE_FAILED",
+        reason: "Cloud rechazó la operación o la conexión se interrumpió.",
+        code: "CLOUD_MEMORY_WRITE_FAILED",
       });
     } finally {
       setSaving(false);
