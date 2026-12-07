@@ -125,9 +125,7 @@ export async function runEngine(opts: {
   let partial = opts.partial ?? "";
   const ids = await availableIds(apiKey);
   const geminiKey = process.env["GEMINI_API_KEY"];
-  // Web-search requests must stay on Groq: Gemini cannot run browser_search,
-  // and switching providers would discard the active search/reasoning stream.
-  let chain = [...opts.chain, ...(opts.allowGeminiFallback !== false && !search && geminiKey ? GEMINI_BACKUP : [])].filter((m, i, a) => a.indexOf(m) === i);
+  let chain = [...opts.chain, ...(opts.allowGeminiFallback !== false && geminiKey ? GEMINI_BACKUP : [])].filter((m, i, a) => a.indexOf(m) === i);
   if (ids) {
     const filtered = chain.filter((m) => ids.has(m) || isGemini(m));
     if (filtered.length) chain = filtered;

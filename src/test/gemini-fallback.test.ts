@@ -7,7 +7,7 @@ afterEach(() => {
 });
 
 describe("Gemini fallback web search protection", () => {
-  it("keeps web-search requests on Groq instead of switching to Gemini", async () => {
+  it("stops before calling Gemini when the request requires web search", async () => {
     vi.stubEnv("GEMINI_API_KEY", "test-gemini-key");
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -35,17 +35,19 @@ describe("Gemini fallback web search protection", () => {
       signal: new AbortController().signal,
       emit: (event) => events.push(event),
       allowGeminiFallback: true,
-      waitBudgetMs: 0,
     });
 
     expect(result).toMatchObject({
       ok: false,
+      model: "gemini-3.5-flash-lite",
       text: "",
-      error: "paused",
+      error: "gemini_search_unavailable",
     });
-    expect(events).not.toContainEqual(expect.objectContaining({ type: "provider_fallback" }));
-    const completionCalls = fetchMock.mock.calls.filter(([url]) => String(url).includes("/chat/completions"));
-    expect(completionCalls).toHaveLength(1);
-    expect(String(completionCalls[0][0])).toContain("api.groq.com");
+    expect(events).toContainEqual({
+      type: "provider_fallback",
+      provider: "Gemini",
+      code: "203",
+    });
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes("/chat/completions"))).toHaveLength(1);
   });
 });
