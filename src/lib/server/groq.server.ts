@@ -136,6 +136,7 @@ export async function runEngine(opts: {
   const maxTokens = opts.maxTokens ?? 8192;
   const effort = opts.effort ?? "medium";
   let fallbackNotified = false;
+  let groqQuotaExhausted = false;
 
   while (!signal.aborted) {
     let transient = false;
@@ -156,14 +157,25 @@ export async function runEngine(opts: {
         : messages;
 
       if (isGemini(model)) {
+        // Gemini is used only after Groq explicitly reports exhausted quota.
+        // Temporary rate limits, network errors, and invalid credentials do not trigger the alert.
+        if (!groqQuotaExhausted) continue;
         if (!fallbackNotified && opts.notifyProviderFallback !== false) {
           emit({ type: "provider_fallback", provider: "Gemini", code: "203" });
           fallbackNotified = true;
         }
-        if (search) return { ok: false, model, text: "", error: "gemini_search_unavailable" };
       }
 
-      emit({ type: "status", state: search && model.startsWith("openai/gpt-oss") ? "searching" : "generating", model });
+      const geminiMessages: GroqMessage[] = isGemini(model) && search
+        ? [
+            ...msgs,
+            {
+              role: "system",
+              content: "Groq agotó su cuota y estás respondiendo como respaldo. No tienes búsqueda web en esta solicitud. Fuentes ya encontradas por Groq: " + JSON.stringify([...sources].map(([url, title]) => ({ title, url }))) + ". No afirmes que acabas de buscar ni inventes fuentes. Si las fuentes recopiladas no bastan para verificar la pregunta, dilo claramente y separa la información general de los datos verificados.",
+            },
+          ]
+        : msgs;
+      emit({ type: "status", state: "generating", model });
 
       let res: Response | null = null;
       let errBody = "";
@@ -172,7 +184,7 @@ export async function runEngine(opts: {
           res = await fetch(`${isGemini(model) ? GEMINI : GROQ}/chat/completions`, {
             method: "POST",
             headers: { Authorization: `Bearer ${isGemini(model) ? geminiKey : apiKey}`, "Content-Type": "application/json" },
-            body: JSON.stringify(bodyFor(model, msgs, temperature, search, extras, maxTokens, effort)),
+            body: JSON.stringify(bodyFor(model, geminiMessages, temperature, isGemini(model) ? false : search, extras, maxTokens, effort)),
             signal,
           });
         } catch (e) {
@@ -205,8 +217,12 @@ export async function runEngine(opts: {
           continue;
         }
         if (s === 429 || s >= 500 || s === 498) {
-          if (s === 429 && /insufficient_quota|quota[_ -]?(?:exceeded|limit)|rate[_ -]?limit[_ -]?exceeded|rate limit reached|limit reached|billing|tokens per (?:day|month)|requests per (?:day|month)|daily[_ -]?limit/i.test(errBody)) {
-            emit({ type: "quota_warning", provider: isGemini(model) ? "Gemini" : "Groq" });
+          const quotaExhausted = s === 429 && /insufficient_quota|quota[_ -]?(?:exceeded|limit)|billing|tokens per (?:day|month)|requests per (?:day|month)|daily[_ -]?limit/i.test(errBody);
+          if (quotaExhausted && !isGemini(model)) {
+            groqQuotaExhausted = true;
+            emit({ type: "quota_warning", provider: "Groq" });
+          } else if (s === 429 && isGemini(model)) {
+            emit({ type: "quota_warning", provider: "Gemini" });
           }
           cooldown.set(model, Date.now() + Math.min(parseRetryAfter(res, errBody), 120_000));
           transient = true;
