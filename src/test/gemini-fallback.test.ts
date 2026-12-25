@@ -31,7 +31,7 @@ describe("Gemini backup disabled", () => {
       search: false,
       signal: new AbortController().signal,
       emit: (event) => events.push(event),
-      allowGeminiFallback: true,
+
       waitBudgetMs: 1,
     });
 
