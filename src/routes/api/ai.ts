@@ -158,7 +158,7 @@ async function generateReactFailureMessage(args: {
     search: false,
     maxTokens: 220,
     effort: "low",
-
+    allowGeminiFallback: true,
     signal: args.signal,
     emit: () => {},
   });
@@ -600,7 +600,7 @@ export const Route = createFileRoute("/api/ai")({
                   messages,
                   temperature: body.temperature,
                   search: Boolean(search),
-
+                  allowGeminiFallback: true,
                   maxTokens: creatingVideo ? 3000 : creatingMusic ? 2000 : undefined,
                   waitBudgetMs: creatingVideo ? 300_000 : undefined,
                   effort: creatingVideo || creatingMusic ? "low" : undefined,
@@ -647,7 +647,7 @@ export const Route = createFileRoute("/api/ai")({
                   search: false,
                   maxTokens: 220,
                   effort: "low",
-
+                  allowGeminiFallback: true,
                   notifyProviderFallback: false,
                   signal: request.signal,
                   emit,
@@ -793,7 +793,7 @@ export const Route = createFileRoute("/api/ai")({
                   let explanation = await runEngine({
                     apiKey, chain, messages: failureMessages,
                     temperature: 0.75, search: false, maxTokens: 150, effort: "low",
-                    signal: request.signal, emit: () => {},
+                    allowGeminiFallback: true, signal: request.signal, emit: () => {},
                   });
                   let generatedMessage = explanation.ok ? explanation.text.trim() : "";
                   // If the same provider chain is unavailable, try the configured Lovable gateway
