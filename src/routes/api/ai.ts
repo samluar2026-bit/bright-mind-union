@@ -793,7 +793,7 @@ export const Route = createFileRoute("/api/ai")({
                   let explanation = await runEngine({
                     apiKey, chain, messages: failureMessages,
                     temperature: 0.75, search: false, maxTokens: 150, effort: "low",
-                    allowGeminiFallback: true, signal: request.signal, emit: () => {},
+                    signal: request.signal, emit: () => {},
                   });
                   let generatedMessage = explanation.ok ? explanation.text.trim() : "";
                   // If the same provider chain is unavailable, try the configured Lovable gateway
