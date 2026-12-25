@@ -158,7 +158,7 @@ async function generateReactFailureMessage(args: {
     search: false,
     maxTokens: 220,
     effort: "low",
-    allowGeminiFallback: true,
+
     signal: args.signal,
     emit: () => {},
   });
@@ -600,7 +600,7 @@ export const Route = createFileRoute("/api/ai")({
                   messages,
                   temperature: body.temperature,
                   search: Boolean(search),
-                  allowGeminiFallback: true,
+
                   maxTokens: creatingVideo ? 3000 : creatingMusic ? 2000 : undefined,
                   waitBudgetMs: creatingVideo ? 300_000 : undefined,
                   effort: creatingVideo || creatingMusic ? "low" : undefined,
@@ -647,7 +647,7 @@ export const Route = createFileRoute("/api/ai")({
                   search: false,
                   maxTokens: 220,
                   effort: "low",
-                  allowGeminiFallback: true,
+
                   notifyProviderFallback: false,
                   signal: request.signal,
                   emit,
